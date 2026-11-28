@@ -111,7 +111,7 @@ class BrevoEmailServiceImplTest {
         });
         mockHttpServer.start();
 
-        ReflectionTestUtils.setField(emailService, "brevoApiKey", "xkeysib-real-looking-key");
+        ReflectionTestUtils.setField(emailService, "brevoApiKey", "xkeysib-test-simulado");
         ReflectionTestUtils.setField(emailService, "brevoApiUrl", "http://localhost:" + mockPort);
 
         assertDoesNotThrow(() -> emailService.enviarOtpPago("cliente@example.com", "Juan Perez", "654321", "2284", "14302", new BigDecimal("250.00"), 5));
@@ -131,7 +131,7 @@ class BrevoEmailServiceImplTest {
         });
         mockHttpServer.start();
 
-        ReflectionTestUtils.setField(emailService, "brevoApiKey", "xkeysib-real-looking-key");
+        ReflectionTestUtils.setField(emailService, "brevoApiKey", "xkeysib-test-simulado");
         ReflectionTestUtils.setField(emailService, "brevoApiUrl", "http://localhost:" + mockPort);
 
         assertDoesNotThrow(() -> emailService.enviarOtpPago("cliente@example.com", null, "654321", "2284", "14302", new BigDecimal("250.00"), 5));

@@ -18,6 +18,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 import javax.sql.DataSource;
+import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -45,20 +46,39 @@ public class ConfigDB {
         try{
             String url = env.getProperty("SPRING_DATASOURCE_URL");
             if (url == null || url.trim().isEmpty()) {
+                url = env.getProperty("DATABASE_URL");
+            }
+            if (url == null || url.trim().isEmpty()) {
                 url = env.getProperty("spring.datasource.url");
             }
-            if (url != null && url.startsWith("postgresql://")) {
-                url = "jdbc:" + url;
-            }
-            
+
             String username = env.getProperty("SPRING_DATASOURCE_USERNAME");
             if (username == null || username.trim().isEmpty()) {
                 username = env.getProperty("spring.datasource.username");
             }
-            
+
             String password = env.getProperty("SPRING_DATASOURCE_PASSWORD");
             if (password == null || password.trim().isEmpty()) {
                 password = env.getProperty("spring.datasource.password");
+            }
+
+            if (url != null) {
+                String cleanUri = url.startsWith("jdbc:") ? url.substring(5) : url;
+                if (cleanUri.startsWith("postgresql://") || cleanUri.startsWith("postgres://")) {
+                    URI dbUri = URI.create(cleanUri.replaceFirst("^postgres://", "postgresql://"));
+                    if (dbUri.getUserInfo() != null) {
+                        String[] userInfo = dbUri.getUserInfo().split(":", 2);
+                        if (username == null || username.trim().isEmpty() || "postgres".equals(username)) {
+                            username = userInfo[0];
+                        }
+                        if (userInfo.length > 1 && (password == null || password.trim().isEmpty())) {
+                            password = userInfo[1];
+                        }
+                    }
+                    String query = dbUri.getRawQuery() != null ? "?" + dbUri.getRawQuery() : "";
+                    int port = dbUri.getPort() > 0 ? dbUri.getPort() : 5432;
+                    url = "jdbc:postgresql://" + dbUri.getHost() + ":" + port + dbUri.getPath() + query;
+                }
             }
 
             log.info("Conectando a base de datos JDBC URL: {}", url);

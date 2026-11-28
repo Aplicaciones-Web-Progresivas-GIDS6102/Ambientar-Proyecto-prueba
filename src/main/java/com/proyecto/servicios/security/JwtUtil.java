@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.UUID;
 
 /**
  * Componente de utilerías JWT para la generación, extracción y validación de tokens.
@@ -34,7 +35,10 @@ public class JwtUtil {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + expirationMs);
 
+        // jti aleatorio: evita tokens idénticos cuando dos inicios de sesión ocurren en el mismo segundo,
+        // lo que violaba la restricción UNIQUE de sesiones.token_sesion.
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(username)
                 .claim("clienteId", clienteId)
                 .issuedAt(now)

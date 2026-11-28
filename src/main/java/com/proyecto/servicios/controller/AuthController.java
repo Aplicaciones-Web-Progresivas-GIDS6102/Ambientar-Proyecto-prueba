@@ -28,7 +28,7 @@ public class AuthController {
 
     private final AuthService authService;
 
-    @Operation(summary = "Iniciar Sesión", description = "Autentica al usuario con username/password y retorna un token JWT válido.")
+    @Operation(summary = "Iniciar Sesión", description = "Autentica al usuario con su correo electrónico y contraseña, y retorna un token JWT válido.")
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<AuthResponseDTO> login(@Valid @RequestBody LoginRequestDTO request) {
         return ResponseEntity.ok(authService.login(request));

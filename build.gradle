@@ -46,6 +46,8 @@ dependencies {
     implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
     runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
     runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+    //Google Authenticator (TOTP): generación de código QR
+    implementation 'com.google.zxing:core:3.5.3'
     //Utilerias Apache Commons
     implementation 'org.apache.commons:commons-lang3:3.12.0'
     implementation 'commons-io:commons-io:2.18.0'
@@ -82,6 +84,7 @@ configurations.all {
     exclude group: "org.apache.logging.log4j", module: "log4j-api"
     exclude group: "org.apache.logging.log4j", module: "log4j-to-slf4j"
     exclude group: "log4j", module: "log4j"
+    exclude group: "commons-logging", module: "commons-logging"
 }
 
 test {

@@ -9,6 +9,7 @@ import com.proyecto.servicios.entity.Sesion;
 import com.proyecto.servicios.entity.Usuario;
 import com.proyecto.servicios.exception.ClienteNoEncontradoException;
 import com.proyecto.servicios.exception.CredencialesInvalidasException;
+import com.proyecto.servicios.exception.TotpRequeridoException;
 import com.proyecto.servicios.exception.UsuarioYaExisteException;
 import com.proyecto.servicios.exception.ValidacionNegocioException;
 import com.proyecto.servicios.repositorys.ClienteRepository;
@@ -16,6 +17,7 @@ import com.proyecto.servicios.repositorys.SesionRepository;
 import com.proyecto.servicios.repositorys.UsuarioRepository;
 import com.proyecto.servicios.security.JwtUtil;
 import com.proyecto.servicios.service.AuthService;
+import com.proyecto.servicios.service.TotpUsuarioService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -34,27 +36,29 @@ public class AuthServiceImpl implements AuthService {
     private final SesionRepository sesionRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+    private final TotpUsuarioService totpUsuarioService;
 
+    // noRollbackFor: el contador de intentos fallidos debe persistir aunque se rechace el login.
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = CredencialesInvalidasException.class)
     public AuthResponseDTO login(LoginRequestDTO request) {
-        String username = request.getUsername() != null ? request.getUsername().trim() : "";
-        log.info("Intento de inicio de sesión para el usuario: {}", username);
+        String correo = request.getCorreo() != null ? request.getCorreo().trim() : "";
+        log.info("Intento de inicio de sesión con correo: {}", correo);
 
-        Usuario usuario = usuarioRepository.findByUsername(username)
-                .orElseThrow(() -> new CredencialesInvalidasException("Nombre de usuario o contraseña incorrectos."));
+        Usuario usuario = usuarioRepository.findByClienteCorreoIgnoreCase(correo)
+                .orElseThrow(() -> new CredencialesInvalidasException("Correo o contraseña incorrectos."));
 
         int intentos = usuario.getIntentosFallidos() != null ? usuario.getIntentosFallidos() : 0;
 
         if (!passwordEncoder.matches(request.getPassword(), usuario.getPasswordHash())) {
-            log.warn("Contraseña incorrecta para el usuario: {}", username);
+            log.warn("Contraseña incorrecta para el correo: {}", correo);
             intentos++;
             usuario.setIntentosFallidos(intentos);
             if (intentos >= 5) {
                 usuario.setBloqueado(true);
             }
             usuarioRepository.save(usuario);
-            throw new CredencialesInvalidasException("Nombre de usuario o contraseña incorrectos.");
+            throw new CredencialesInvalidasException("Correo o contraseña incorrectos.");
         }
 
         if (Boolean.TRUE.equals(usuario.getBloqueado()) || Boolean.FALSE.equals(usuario.getActivo())) {
@@ -64,6 +68,24 @@ public class AuthServiceImpl implements AuthService {
         Cliente cliente = usuario.getCliente();
         if (cliente == null || Boolean.FALSE.equals(cliente.getActivo())) {
             throw new ValidacionNegocioException("El cliente asociado no se encuentra activo.");
+        }
+
+        // Segundo factor: Google Authenticator (solo si el usuario lo activó)
+        if (Boolean.TRUE.equals(usuario.getTotpHabilitado())) {
+            String codigoTotp = request.getCodigoTotp();
+            if (codigoTotp == null || codigoTotp.isBlank()) {
+                throw new TotpRequeridoException("Se requiere el código de Google Authenticator (codigoTotp).");
+            }
+            if (!totpUsuarioService.validarCodigoLogin(usuario, codigoTotp.trim())) {
+                log.warn("Código de Google Authenticator inválido para el correo: {}", correo);
+                intentos++;
+                usuario.setIntentosFallidos(intentos);
+                if (intentos >= 5) {
+                    usuario.setBloqueado(true);
+                }
+                usuarioRepository.save(usuario);
+                throw new CredencialesInvalidasException("Código de Google Authenticator inválido o ya utilizado.");
+            }
         }
 
         // Restablecer intentos fallidos y actualizar último acceso

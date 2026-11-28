@@ -17,7 +17,12 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -91,6 +96,16 @@ public class GlobalExceptionHandler {
     public ResponseEntity<GenericResponse> handleCuentaNoAutorizada(CuentaNoAutorizadaException ex) {
         log.warn("Cuenta no autorizada: {}", ex.getMessage());
         return buildResponse(HttpStatus.FORBIDDEN, 403, ex.getMessage());
+    }
+
+    @ExceptionHandler(com.proyecto.servicios.exception.TotpRequeridoException.class)
+    public ResponseEntity<GenericResponse> handleTotpRequerido(com.proyecto.servicios.exception.TotpRequeridoException ex) {
+        GenericResponse body = GenericResponse.builder()
+                .codigo(401)
+                .mensaje(ex.getMessage())
+                .data(java.util.Map.of("totpRequerido", true))
+                .build();
+        return new ResponseEntity<>(body, HttpStatus.UNAUTHORIZED);
     }
 
     @ExceptionHandler(SegundoFactorInvalidoException.class)
@@ -230,6 +245,40 @@ public class GlobalExceptionHandler {
                 409,
                 "Conflicto de integridad: ya existe un registro con información duplicada o incompatible en el sistema."
         );
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<GenericResponse> handleMetodoNoPermitido(HttpRequestMethodNotSupportedException ex) {
+        log.warn("Método HTTP no permitido: {}", ex.getMessage());
+        return buildResponse(HttpStatus.METHOD_NOT_ALLOWED, 405,
+                "El método HTTP " + ex.getMethod() + " no está permitido para este recurso.");
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<GenericResponse> handleTipoContenidoNoSoportado(HttpMediaTypeNotSupportedException ex) {
+        log.warn("Tipo de contenido no soportado: {}", ex.getMessage());
+        return buildResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, 415,
+                "El tipo de contenido de la solicitud no es soportado. Envíe application/json.");
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<GenericResponse> handleParametroFaltante(MissingServletRequestParameterException ex) {
+        log.warn("Parámetro requerido ausente: {}", ex.getParameterName());
+        return buildResponse(HttpStatus.BAD_REQUEST, 400,
+                "Falta el parámetro requerido: '" + ex.getParameterName() + "'.");
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<GenericResponse> handleTipoParametroInvalido(MethodArgumentTypeMismatchException ex) {
+        log.warn("Tipo de parámetro inválido: {}", ex.getName());
+        return buildResponse(HttpStatus.BAD_REQUEST, 400,
+                "El parámetro '" + ex.getName() + "' tiene un formato o tipo de dato inválido.");
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<GenericResponse> handleRecursoNoExistente(NoResourceFoundException ex) {
+        log.warn("Ruta inexistente: {}", ex.getMessage());
+        return buildResponse(HttpStatus.NOT_FOUND, 404, "La ruta solicitada no existe.");
     }
 
     @ExceptionHandler(Exception.class)

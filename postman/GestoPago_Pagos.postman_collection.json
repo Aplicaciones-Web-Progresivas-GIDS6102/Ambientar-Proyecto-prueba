@@ -41,7 +41,7 @@
         "description": "Autentica al usuario 'lizet' con contraseña 'Password123!'. Guarda automáticamente el token JWT para los siguientes endpoints.",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"username\": \"lizet\",\n  \"password\": \"Password123!\"\n}"
+          "raw": "{\n  \"correo\": \"hassani.prueba.demo@example.com\",\n  \"password\": \"CAMBIAR_POR_CONTRASENA\"\n}"
         }
       }
     },
