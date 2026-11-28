@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -84,7 +83,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                 if (!Boolean.TRUE.equals(sesion.getActiva())) {
                     log.warn("Intento de acceso con sesión inactiva/cerrada para usuario: {}", username);
-                    sendErrorResponse(response, HttpStatus.UNAUTHORIZED, "401", "La sesión del usuario ha sido inhabilitada.");
+                    ErrorResponseWriter.escribir(response, HttpStatus.UNAUTHORIZED, "La sesión del usuario ha sido inhabilitada.");
                     return;
                 }
 
@@ -96,7 +95,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     log.warn("Sesión expirada por inactividad (>{} min) para usuario: {}", inactivityTimeoutMinutes, username);
                     sesion.setActiva(false);
                     sesionRepository.save(sesion);
-                    sendErrorResponse(response, HttpStatus.UNAUTHORIZED, "401", "Sesión expirada por inactividad de " + inactivityTimeoutMinutes + " minutos.");
+                    ErrorResponseWriter.escribir(response, HttpStatus.UNAUTHORIZED, "Sesión expirada por inactividad de " + inactivityTimeoutMinutes + " minutos.");
                     return;
                 }
 
@@ -122,11 +121,4 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return null;
     }
 
-    private void sendErrorResponse(HttpServletResponse response, HttpStatus status, String codigo, String mensaje) throws IOException {
-        response.setStatus(status.value());
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        String body = String.format("{\"codigo\":\"%s\",\"mensaje\":\"%s\",\"estado\":%d,\"timestamp\":\"%s\"}",
-                codigo, mensaje, status.value(), LocalDateTime.now());
-        response.getWriter().write(body);
-    }
 }

@@ -1,35 +1,64 @@
 # Manual de uso de la API
 
-Guía para iniciar el servicio y probar sus endpoints desde Postman. La colección importable está en `postman_collecciones.json`.
+Guía para iniciar el servicio y probar sus endpoints. Está actualizada al código vigente (27/11/2026). La colección de Postman está en `postman/GestoPago_Pagos.postman_collection.json`.
 
 ## 1. Preparación
 
-- Inicia PostgreSQL y verifica la configuración local en `src/main/resources/application.properties`. La URL configurada apunta a `localhost:5432/postgres`.
-- Ejecuta la aplicación Spring Boot. Por defecto escucha en el puerto `8080`.
-- Abre Swagger en `http://localhost:8080/swagger-ui/index.html`.
-- En Postman, importa `postman_collecciones.json` con **Import → File**. La variable `baseUrl` vale `http://localhost:8080`; cámbiala si el servidor usa otra dirección.
-- Para las solicitudes JSON selecciona **Body → raw → JSON**. Envía `Content-Type: application/json`.
+- **Base de datos.** La aplicación toma la URL de conexión en este orden: `SPRING_DATASOURCE_URL`, `DATABASE_URL` y, al final, `spring.datasource.url` de `application.properties`. Para trabajar con otra base, define `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` y `SPRING_DATASOURCE_PASSWORD`.
+- **Migraciones.** Flyway aplica automáticamente `V1` a `V10` al arrancar. No edites migraciones ya aplicadas; agrega una nueva.
+- **Arranque.** En Windows: `gradlew.bat bootRun`. En Linux o Docker: `./gradlew bootRun`. Puerto `8080` (o la variable `PORT`).
+- **Swagger.** `http://localhost:8080/swagger-ui/index.html`
+- **Postman.** Importa `postman/GestoPago_Pagos.postman_collection.json` y ajusta `baseUrl` (por defecto `http://localhost:8080`).
+- Envía siempre `Content-Type: application/json` en los cuerpos JSON.
 
-## 2. Orden recomendado
+## 2. Formato de respuestas y códigos HTTP
 
-1. Crea un cliente con `POST /api/v1/clientes`. La creación también genera automáticamente una cuenta bancaria y un saldo inicial.
-2. Copia el `id` del cliente de la respuesta.
-3. Registra sus credenciales con `POST /auth/register`, usando ese `clienteId`.
-4. Inicia sesión con `POST /auth/login` y copia el `token` devuelto.
-5. Envía las solicitudes protegidas con `Authorization: Bearer <token>`. En Postman también puedes seleccionar **Authorization → Bearer Token** y pegar el token.
-6. Usa el ID y el número de cuenta devueltos al crear el cliente para probar las consultas. Deja la baja lógica del cliente para el final.
+Todas las respuestas de error usan el mismo formato estándar:
 
-Las rutas de autenticación, el registro inicial de cliente (`POST /clientes` y `POST /api/v1/clientes`) y GestoPago son públicas. Las demás rutas requieren JWT.
+```json
+{ "codigo": 404, "mensaje": "No se encontró el cliente con ID: 99" }
+```
 
-## 3. Clientes
+Cuando falla la validación del cuerpo (`@Valid`), `codigo` es `1` y el mensaje lista los campos inválidos:
 
-Las rutas de clientes están disponibles tanto bajo `/clientes` como bajo `/api/v1/clientes`. En los ejemplos se usa `/api/v1/clientes`.
+```json
+{ "codigo": 1, "mensaje": "Datos no validos: {correo=El correo electrónico debe ser una dirección válida.}" }
+```
 
-### Crear cliente
+| HTTP | Cuándo ocurre |
+|---|---|
+| 400 | Validación fallida, JSON mal formado, parámetro con formato inválido o regla de negocio (menor de edad, cuenta bloqueada) |
+| 401 | Falta el token, es inválido o expiró; la sesión se cerró por inactividad; credenciales incorrectas en el login |
+| 403 | Acceso denegado |
+| 404 | Recurso inexistente (cliente, cuenta o ruta) |
+| 405 | Método HTTP no permitido para esa ruta |
+| 409 | CURP, RFC, correo o username duplicados; conflicto de integridad |
+| 415 | `Content-Type` distinto de `application/json` |
+| 422 | Saldo insuficiente o rechazo del proveedor de pagos |
+| 500 | Error inesperado. La respuesta no expone detalles internos; revisa los logs |
+| 502 / 503 | Respuesta inválida o servicio externo (GestoPago) no disponible |
 
-**POST** `/api/v1/clientes`  
-Alternativa: **POST** `/clientes`  
-Pública. Responde `201 Created`. Crea al cliente, su domicilio y una cuenta con saldo inicial.
+## 3. Flujo recomendado
+
+1. **POST** `/api/v1/clientes`: crea el cliente, su domicilio, su información laboral (opcional) y una cuenta con saldo 0.00. De la respuesta toma `id` y `cuentas[0].numeroCuenta`.
+2. **POST** `/auth/register`: asocia usuario y contraseña al `clienteId`.
+3. **POST** `/auth/login` con el correo y la contraseña: devuelve el `token`.
+4. En las rutas protegidas envía `Authorization: Bearer <token>`.
+
+Reglas de sesión:
+
+- El token dura 24 horas (`expiresInSeconds: 86400`).
+- La sesión se cierra tras **5 minutos sin actividad** (`jwt.session-inactivity-minutes`). Cada petición autenticada la renueva.
+- Un nuevo inicio de sesión cierra las sesiones previas del mismo usuario.
+- Cinco contraseñas incorrectas bloquean el usuario. No hay desbloqueo automático.
+
+## 4. Clientes
+
+Las rutas están disponibles bajo `/api/v1/clientes` y `/clientes`. Los ejemplos usan `/api/v1/clientes`.
+
+### 4.1 Crear cliente
+
+**POST** `/api/v1/clientes` · Pública · Responde `201 Created`
 
 ```json
 {
@@ -42,7 +71,7 @@ Pública. Responde `201 Created`. Crea al cliente, su domicilio y una cuenta con
   "rfc": "GODE9001151A2",
   "sexo": "F",
   "nacionalidad": "MEXICANA",
-  "estadoCivil": "SOLTERA",
+  "estadoCivil": "SOLTERO(A)",
   "correo": "maria.garcia.demo@example.com",
   "telefonoMovil": "5512345678",
   "telefonoAlternativo": "5555551234",
@@ -64,101 +93,53 @@ Pública. Responde `201 Created`. Crea al cliente, su domicilio y una cuenta con
 }
 ```
 
-Reglas principales:
+Reglas de validación:
 
-- La persona debe ser mayor de edad y la fecha va como `YYYY-MM-DD`.
-- La CURP debe tener 18 caracteres y el RFC debe tener homoclave: 13 caracteres para persona física o 12 para persona moral. Se valida el formato y la longitud; usa los valores oficiales.
-- CURP, RFC y correo deben ser únicos. Cambia los datos de ejemplo si ya existen en la base.
-- `sexo` acepta los valores `M`, `F` o `X`.
-- El teléfono móvil debe ser de 10 dígitos; el alternativo, si se envía, debe tener entre 10 y 15 dígitos.
-- `informacionLaboral` puede omitirse; si se envía, incluye ocupación, empresa e ingreso mensual mayor que cero.
-- El domicilio es obligatorio. `codigoPostal` debe tener exactamente 5 dígitos.
-- También se aceptan campos laborales planos (`ocupacion`, `empresa`, `ingresoMensual`) y los alias `movil` / `telefonoMovil`.
+- Nombre y apellidos: entre 2 y 50 letras y espacios. El segundo nombre es opcional.
+- `fechaNacimiento` en formato `AAAA-MM-DD`. El cliente debe ser mayor de 18 años.
+- `curp`: 18 caracteres con formato oficial. `rfc`: 12 caracteres (persona moral) o 13 (persona física).
+- `sexo`: `M`, `F` o `X`.
+- `correo`: válido y único, sin distinguir mayúsculas.
+- `telefonoMovil` (o el alias `movil`): **exactamente 10 dígitos**. `telefonoAlternativo`: opcional, de 10 a 15 dígitos.
+- `domicilio` es obligatorio. `codigoPostal` tiene 5 dígitos.
+- `informacionLaboral` es opcional. `ingresoMensual` debe ser mayor que cero. También se aceptan los campos planos `ocupacion`, `empresa` e `ingresoMensual`.
+- El alta **no** crea credenciales. Para eso usa `POST /auth/register`.
 
-Los datos del ejemplo son demostrativos: no representan identidades reales ni garantizan que pasen validaciones externas de CURP/RFC.
+Errores: `400` por validación, `409` si la CURP, el RFC o el correo ya existen.
 
-### Listar clientes activos
+### 4.2 Buscar clientes con filtros combinables
 
-**GET** `/api/v1/clientes` — requiere JWT. Devuelve los clientes activos. Sin cuerpo.
-
-### Obtener cliente por ID
-
-**GET** `/api/v1/clientes/{id}` — requiere JWT. Sustituye `{id}` por el ID numérico del cliente. Sin cuerpo.
-
-### Actualizar cliente
-
-**PUT** `/api/v1/clientes/{id}` — requiere JWT. Recibe el mismo formato JSON que el registro. Mantén la CURP y RFC originales; no se permite cambiarlos.
+**POST** `/api/v1/clientes/busquedas` · Requiere JWT · El cuerpo es opcional. Sin cuerpo devuelve todos los clientes activos.
 
 ```json
 {
   "nombre": "Maria",
-  "segundoNombre": "Elena",
-  "apellidoPaterno": "Garcia",
-  "apellidoMaterno": "Lopez",
-  "fechaNacimiento": "1990-01-15",
-  "curp": "GODE900115MDFRRL09",
-  "rfc": "GODE9001151A2",
-  "sexo": "F",
-  "nacionalidad": "MEXICANA",
-  "estadoCivil": "SOLTERA",
   "correo": "maria.garcia.demo@example.com",
-  "telefonoMovil": "5512345678",
-  "domicilio": {
-    "calle": "Avenida Insurgentes",
-    "numeroExterior": "123",
-    "colonia": "Del Valle",
-    "municipio": "Benito Juarez",
-    "estado": "Ciudad de Mexico",
-    "codigoPostal": "03100",
-    "pais": "MEXICO"
-  }
+  "fechaCreacionDesde": "2026-01-01T00:00:00",
+  "fechaCreacionHasta": "2026-12-31T23:59:59"
 }
 ```
 
-### Dar de baja cliente
+- `nombre` busca coincidencias parciales. `correo`, `curp` y `rfc` buscan coincidencia exacta.
+- Solo devuelve clientes activos.
+- No existen rutas `GET` de búsqueda por CURP, RFC o correo: todo se resuelve con este `POST`.
+- Si `fechaCreacionDesde` es posterior a `fechaCreacionHasta`, responde `400`.
 
-**DELETE** `/api/v1/clientes/{id}` — requiere JWT. Es una baja lógica; también desactiva sus cuentas. No lleva cuerpo y responde `204 No Content`.
+### 4.3 Dar de baja (baja lógica)
 
-### Buscar por CURP
+**PATCH** `/api/v1/clientes/baja` · Requiere JWT
 
-- **GET** `/api/v1/clientes/curp/{curp}`
-- Alternativa: **GET** `/api/v1/clientes/busquedas/curp/{curp}`
-
-Requiere JWT. Sin cuerpo.
-
-### Buscar por RFC
-
-- **GET** `/api/v1/clientes/rfc/{rfc}`
-- Alternativa: **GET** `/api/v1/clientes/busquedas/rfc/{rfc}`
-
-Requiere JWT. Sin cuerpo.
-
-### Buscar por correo
-
-Opciones equivalentes:
-
-- **GET** `/api/v1/clientes/email/{email}`
-- **GET** `/api/v1/clientes/correo/{email}`
-- **GET** `/api/v1/clientes/busquedas/correo?correo={email}`
-
-Requiere JWT. En Postman, usa Params para el parámetro `correo` en la tercera ruta; no se envía JSON.
-
-### Buscar por rango de creación
-
-**GET** `/api/v1/clientes/busquedas/fecha-creacion?fechaInicio={inicio}&fechaFin={fin}` — requiere JWT. Fechas ISO 8601, por ejemplo:
-
-```text
-fechaInicio=2026-01-01T00:00:00
-fechaFin=2026-12-31T23:59:59
+```json
+{ "id": 1, "motivo": "Solicitud del cliente" }
 ```
 
-Sin cuerpo.
+Marca el cliente como inactivo, guarda la fecha de baja y desactiva sus cuentas. No borra registros. Responde `404` si el cliente no existe y `409` si ya estaba dado de baja.
 
-## 4. Autenticación
+## 5. Autenticación
 
-### Registrar usuario para un cliente
+### 5.1 Registrar usuario para un cliente
 
-**POST** `/auth/register` — pública. El cliente debe existir y no tener ya un usuario. El `username` debe ser único y tener entre 4 y 50 caracteres; `password`, entre 6 y 100.
+**POST** `/auth/register` · Pública · Responde `201 Created`
 
 ```json
 {
@@ -168,37 +149,57 @@ Sin cuerpo.
 }
 ```
 
-### Iniciar sesión
+- `username`: entre 4 y 50 caracteres, único.
+- `password`: entre 6 y 100 caracteres. Se guarda cifrada con BCrypt.
+- Responde `404` si el cliente no existe, `409` si el username ya está en uso y `400` si el cliente ya tiene un usuario.
+- El `username` ya no se usa para iniciar sesión. Queda como identificador interno único.
 
-**POST** `/auth/login` — pública. Si las credenciales son correctas, responde con un JWT.
+### 5.2 Iniciar sesión
+
+**POST** `/auth/login` · Pública
 
 ```json
 {
-  "username": "usuario_demo",
+  "correo": "maria.garcia.demo@example.com",
   "password": "ClaveDemo123"
 }
 ```
 
-Copia el campo `token` de la respuesta. En endpoints protegidos envíalo como `Authorization: Bearer <token>`. El token tiene una duración informada de 24 horas; respeta también las políticas de bloqueo por intentos fallidos.
+- `correo`: el correo electrónico registrado del cliente. Se compara sin distinguir mayúsculas. Reemplaza al nombre de usuario.
+- Por compatibilidad, la clave `username` se sigue aceptando como alias de `correo`, pero su valor debe ser el correo.
 
-## 5. Cuentas bancarias
+Respuesta `200`:
 
-Todas estas consultas requieren JWT y no llevan cuerpo. Usa el número de cuenta generado al crear el cliente.
+```json
+{
+  "token": "eyJhbGciOi...",
+  "tokenType": "Bearer",
+  "username": "usuario_demo",
+  "clienteId": 1,
+  "expiresInSeconds": 86400
+}
+```
+
+Errores: `401` si el correo o la contraseña son incorrectos; `400` si la cuenta de usuario está bloqueada o inactiva, o si el cliente asociado no está activo.
+
+## 6. Cuentas bancarias
+
+Requieren JWT. Son consultas `GET` sin cuerpo.
 
 | Método | Ruta | Uso |
-| --- | --- | --- |
-| GET | `/cuentas/{numeroCuenta}` | Consultar una cuenta por su número |
-| GET | `/cuentas/{numeroCuenta}/saldo` | Consultar el saldo de una cuenta |
-| GET | `/cuentas/activas` | Listar cuentas activas |
-| GET | `/cuentas/cliente/{clienteId}` | Listar las cuentas de un cliente |
+|---|---|---|
+| GET | `/cuentas/{numeroCuenta}` | Consulta una cuenta por su número |
+| GET | `/cuentas/{numeroCuenta}/saldo` | Consulta el saldo disponible y contable |
+| GET | `/cuentas/activas` | Lista las cuentas activas |
+| GET | `/cuentas/cliente/{clienteId}` | Lista las cuentas de un cliente |
 
-## 6. Biometría
+> **Pendiente de seguridad:** hoy cualquier usuario autenticado puede consultar cualquier cuenta. Ver `ANALISIS_COHERENCIA_2026-11-27.md`.
 
-Usa exclusivamente metadatos ficticios de prueba; no envíes plantillas, vectores ni muestras biométricas reales.
+## 7. Biometría
 
-### Registrar metadatos biométricos
+Usa solo metadatos ficticios de prueba. No envíes plantillas, vectores ni muestras biométricas reales.
 
-**POST** `/biometria` — requiere JWT. `clienteId` debe corresponder a un cliente y `tipoBiometria` debe ser uno de los valores indicados.
+**POST** `/biometria` · Requiere JWT
 
 ```json
 {
@@ -212,76 +213,40 @@ Usa exclusivamente metadatos ficticios de prueba; no envíes plantillas, vectore
 }
 ```
 
-Valores admitidos para `tipoBiometria`: `HUELLA_DACTILAR`, `RECONOCIMIENTO_FACIAL`, `IRIS`, `PATRON_VOZ`.
-
-### Consultar registros biométricos por cliente
-
-**GET** `/biometria/cliente/{clienteId}` — requiere JWT. Sin cuerpo.
-
-### Desactivar registro biométrico
-
-**PUT** `/biometria/{id}/desactivar` — requiere JWT. Sin cuerpo. Sustituye `{id}` por el ID del registro biométrico.
-
-## 7. Personas
-
-Estos endpoints requieren JWT. La operación de eliminación está implementada como `PUT`, no como `DELETE`.
-
-### Crear persona
-
-**POST** `/personas`
-
-```json
-{
-  "nombre": "Ana",
-  "apellidoP": "Garcia",
-  "apellidoMaterno": "Lopez"
-}
-```
-
-### Actualizar persona
-
-**PUT** `/personasActualiza`
-
-```json
-{
-  "nombre": "Ana",
-  "apellidoP": "Garcia",
-  "apellidoMaterno": "Lopez"
-}
-```
-
-### Eliminar persona
-
-**PUT** `/personasElimina`
-
-```json
-{
-  "nombre": "Ana"
-}
-```
+- `tipoBiometria` admite `HUELLA_DACTILAR`, `RECONOCIMIENTO_FACIAL`, `IRIS` o `PATRON_VOZ`.
+- **GET** `/biometria/cliente/{clienteId}`: lista los registros de un cliente.
+- **PUT** `/biometria/{id}/desactivar`: desactiva un registro. Sin cuerpo.
 
 ## 8. GestoPago
 
-### Consultar productos
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/api/v1/gestopago/productos` | Pública | Catálogo de productos. Si el proveedor no responde, usa la copia en base de datos |
+| POST | `/api/v1/gestopago/productos` | Pública | Consulta productos con las credenciales del servicio externo |
+| POST | `/api/v1/gestopago/sincronizar` | Pública | Fuerza la sincronización con el proveedor |
+| POST | `/api/v1/gestopago/pagos/solicitar-2fa` (alias `/otp`) | JWT | Envía el código de segundo factor al correo del cliente |
+| POST | `/api/v1/gestopago/pagos` (alias `/`, `/servicios`) | JWT | Paga un servicio |
+| POST | `/api/v1/gestopago/pagos/confirmar/{upc}` | JWT | Concilia una transacción por su UPC |
 
-**POST** `/api/v1/gestopago/productos` — ruta pública en esta API. Envía credenciales válidas del servicio externo configuradas para tu entorno; no uses credenciales reales en archivos que vayas a compartir.
+Cuerpo de `solicitar-2fa`:
 
 ```json
 {
-  "usuario": "USUARIO_GESTOPAGO",
-  "password": "CAMBIAR_POR_CREDENCIAL_VALIDA"
+  "numCuenta": "4000789012",
+  "idServicio": "2284",
+  "idProducto": "14302",
+  "monto": 100.00,
+  "telefono": "5512345679",
+  "referencia": "1234567890"
 }
 ```
 
-## 9. Errores frecuentes
+El pago usa los mismos campos más `codigo2FA`, el código que llegó al correo.
 
-| HTTP | Significado habitual |
-| --- | --- |
-| 400 | JSON inválido, campos faltantes o regla de negocio incumplida |
-| 401 | Falta el JWT, expiró o las credenciales de inicio de sesión son incorrectas |
-| 403 | El usuario autenticado no tiene permiso |
-| 404 | No se encontró el cliente, cuenta o registro solicitado |
-| 409 | CURP, RFC, correo o username duplicado; o conflicto de unicidad |
-| 500 | Error inesperado del servidor; revisa los logs de Spring Boot para conocer la causa |
+Credenciales del servicio externo: usa valores válidos de tu entorno y no los guardes en archivos que compartas.
 
-Al crear o actualizar un cliente, lee el campo `detalles` de la respuesta 400 para identificar el campo que no pasó la validación. En caso de `500`, el mensaje HTTP es genérico: los logs de la aplicación contienen la excepción concreta.
+> **Pendiente de seguridad:** `POST /api/v1/gestopago/sincronizar` es público. Ver el análisis.
+
+## 9. Usuario de prueba
+
+La migración `V10` crea un cliente y un usuario de prueba con saldo de 2,500.00 MXN. Para iniciar sesión usa el correo `hassani.prueba.demo@example.com` y la contraseña que se entregó aparte. La contraseña no está en el repositorio: solo se guarda su hash BCrypt.

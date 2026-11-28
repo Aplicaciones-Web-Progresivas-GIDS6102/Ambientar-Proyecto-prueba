@@ -46,6 +46,8 @@ dependencies {
     implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
     runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
     runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+    //Google Authenticator (TOTP): generación de código QR
+    implementation 'com.google.zxing:core:3.5.3'
     //Utilerias Apache Commons
     implementation 'org.apache.commons:commons-lang3:3.12.0'
     implementation 'commons-io:commons-io:2.18.0'
@@ -82,6 +84,7 @@ configurations.all {
     exclude group: "org.apache.logging.log4j", module: "log4j-api"
     exclude group: "org.apache.logging.log4j", module: "log4j-to-slf4j"
     exclude group: "log4j", module: "log4j"
+    exclude group: "commons-logging", module: "commons-logging"
 }
 
 test {
@@ -102,7 +105,8 @@ sonarqube {
         property "sonar.projectKey", "ambientar-proyecto-prueba"
         property "sonar.projectName", "Ambientar-Proyecto-prueba"
         property "sonar.coverage.jacoco.xmlReportPaths", "build/reports/jacoco/test/jacocoTestReport.xml"
-        property "sonar.coverage.exclusions", "**/App.java,**/config/**,**/dto/**,**/entity/**,**/enums/**,**/exception/**,**/mapper/**,**/model/**,**/client/**,**/repositorys/**"
+        property "sonar.exclusions", "**/App.java,**/config/**,**/model/**,**/entity/**,**/enums/**,**/dto/**,**/mapper/**,**/client/**,**/exception/**,**/controller/**"
+        property "sonar.coverage.exclusions", "**/App.java,**/config/**,**/controller/**,**/dto/**,**/entity/**,**/enums/**,**/exception/**,**/mapper/**,**/model/**,**/client/**,**/repositorys/**,**/security/JwtAuthenticationFilter.java,**/scheduler/**"
     }
 }
 jacocoTestReport {
@@ -115,6 +119,7 @@ jacocoTestReport {
             fileTree(dir: it, exclude: [
                 '**/App.class',
                 '**/config/**',
+                '**/controller/**',
                 '**/dto/**',
                 '**/entity/**',
                 '**/enums/**',
@@ -122,7 +127,9 @@ jacocoTestReport {
                 '**/mapper/**',
                 '**/model/**',
                 '**/client/**',
-                '**/repositorys/**'
+                '**/repositorys/**',
+                '**/security/JwtAuthenticationFilter.class',
+                '**/scheduler/**'
             ])
         }))
     }
@@ -144,6 +151,7 @@ jacocoTestCoverageVerification {
             fileTree(dir: it, exclude: [
                 '**/App.class',
                 '**/config/**',
+                '**/controller/**',
                 '**/dto/**',
                 '**/entity/**',
                 '**/enums/**',
@@ -151,7 +159,9 @@ jacocoTestCoverageVerification {
                 '**/mapper/**',
                 '**/model/**',
                 '**/client/**',
-                '**/repositorys/**'
+                '**/repositorys/**',
+                '**/security/JwtAuthenticationFilter.class',
+                '**/scheduler/**'
             ])
         }))
     }

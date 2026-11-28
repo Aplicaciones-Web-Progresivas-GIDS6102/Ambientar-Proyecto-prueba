@@ -72,10 +72,10 @@ public class ClienteRequestDTO {
     @Size(max = 100, message = "El correo electrónico no puede exceder 100 caracteres.")
     private String correo;
 
-    @Pattern(regexp = "^$|^[0-9]{10,15}$", message = "El móvil solo debe contener números (entre 10 y 15 dígitos).")
+    @Pattern(regexp = "^$|^[0-9]{10}$", message = "El móvil debe contener exactamente 10 dígitos numéricos.")
     private String movil;
 
-    @Pattern(regexp = "^$|^[0-9]{10,15}$", message = "El teléfono móvil solo debe contener números (entre 10 y 15 dígitos).")
+    @Pattern(regexp = "^$|^[0-9]{10}$", message = "El teléfono móvil debe contener exactamente 10 dígitos numéricos.")
     private String telefonoMovil;
 
     @Pattern(regexp = "^$|^[0-9]{10,15}$", message = "El teléfono alternativo solo debe contener números (entre 10 y 15 dígitos).")
@@ -92,13 +92,6 @@ public class ClienteRequestDTO {
     @NotNull(message = "Los datos del domicilio son obligatorios.")
     @Valid
     private DomicilioDTO domicilio;
-
-    // Campos opcionales para credenciales de onboarding si aplican
-    @Size(min = 4, max = 50, message = "El nombre de usuario debe tener entre 4 y 50 caracteres.")
-    private String username;
-
-    @Size(min = 6, max = 100, message = "La contraseña debe tener al menos 6 caracteres.")
-    private String password;
 
     public String getTelefonoMovilFinal() {
         if (telefonoMovil != null && !telefonoMovil.isBlank()) return telefonoMovil;

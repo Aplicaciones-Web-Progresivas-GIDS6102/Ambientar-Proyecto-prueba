@@ -48,6 +48,20 @@ public class Usuario {
     @Column(name = "fecha_ultimo_acceso")
     private LocalDateTime fechaUltimoAcceso;
 
+    /** Secreto TOTP (Base32) cifrado con AES. Nulo si nunca se configuró Google Authenticator. */
+    @Column(name = "totp_secret", length = 255)
+    @ToString.Exclude
+    private String totpSecret;
+
+    /** true únicamente cuando el usuario confirmó la vinculación con un código válido. */
+    @Column(name = "totp_habilitado", nullable = false)
+    @Builder.Default
+    private Boolean totpHabilitado = false;
+
+    /** Último intervalo TOTP (30 s) aceptado; evita reutilizar el mismo código. */
+    @Column(name = "totp_ultimo_paso")
+    private Long totpUltimoPaso;
+
     @Column(name = "fecha_creacion", nullable = false, updatable = false)
     private LocalDateTime fechaCreacion;
 
@@ -65,6 +79,7 @@ public class Usuario {
         if (activo == null) activo = true;
         if (intentosFallidos == null) intentosFallidos = 0;
         if (bloqueado == null) bloqueado = false;
+        if (totpHabilitado == null) totpHabilitado = false;
         fechaCreacion = LocalDateTime.now();
         fechaActualizacion = LocalDateTime.now();
     }

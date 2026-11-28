@@ -9,6 +9,7 @@ import com.proyecto.servicios.entity.Sesion;
 import com.proyecto.servicios.entity.Usuario;
 import com.proyecto.servicios.exception.ClienteNoEncontradoException;
 import com.proyecto.servicios.exception.CredencialesInvalidasException;
+import com.proyecto.servicios.exception.TotpRequeridoException;
 import com.proyecto.servicios.exception.UsuarioYaExisteException;
 import com.proyecto.servicios.exception.ValidacionNegocioException;
 import com.proyecto.servicios.repositorys.ClienteRepository;
@@ -27,11 +28,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -52,6 +53,9 @@ class AuthServiceImplTest {
     @Mock
     private JwtUtil jwtUtil;
 
+    @Mock
+    private TotpUsuarioService totpUsuarioService;
+
     @InjectMocks
     private AuthServiceImpl authService;
 
@@ -64,6 +68,7 @@ class AuthServiceImplTest {
                 .id(1L)
                 .nombre("Juan")
                 .apellidoPaterno("Perez")
+                .correo("juan.perez@example.com")
                 .activo(true)
                 .build();
 
@@ -79,17 +84,20 @@ class AuthServiceImplTest {
     }
 
     @Test
-    @DisplayName("Login Exitoso: Retorna token JWT y registra sesión activa")
+    @DisplayName("Login Exitoso: Retorna token JWT y desactiva sesiones previas")
     void login_Exitoso() {
         LoginRequestDTO request = LoginRequestDTO.builder()
-                .username("juanperez")
+                .correo("juan.perez@example.com")
                 .password("password123")
                 .build();
 
-        when(usuarioRepository.findByUsername("juanperez")).thenReturn(Optional.of(usuarioMock));
+        Sesion previaActiva = Sesion.builder().id(100L).activa(true).build();
+        Sesion previaInactiva = Sesion.builder().id(101L).activa(false).build();
+
+        when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
         when(passwordEncoder.matches("password123", "encodedPassword123")).thenReturn(true);
         when(jwtUtil.generateToken("juanperez", 1L)).thenReturn("mock.jwt.token");
-        when(sesionRepository.findByUsuarioId(10L)).thenReturn(new ArrayList<>());
+        when(sesionRepository.findByUsuarioId(10L)).thenReturn(List.of(previaActiva, previaInactiva));
 
         AuthResponseDTO response = authService.login(request);
 
@@ -99,6 +107,8 @@ class AuthServiceImplTest {
         assertEquals("juanperez", response.getUsername());
         assertEquals(1L, response.getClienteId());
 
+        assertFalse(previaActiva.getActiva());
+        verify(sesionRepository, times(1)).saveAll(any());
         verify(sesionRepository, times(1)).save(any(Sesion.class));
     }
 
@@ -106,11 +116,11 @@ class AuthServiceImplTest {
     @DisplayName("Login Falla: Contraseña incorrecta incrementa intentos fallidos")
     void login_Falla_ContrasenaIncorrecta() {
         LoginRequestDTO request = LoginRequestDTO.builder()
-                .username("juanperez")
+                .correo("juan.perez@example.com")
                 .password("wrongpassword")
                 .build();
 
-        when(usuarioRepository.findByUsername("juanperez")).thenReturn(Optional.of(usuarioMock));
+        when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
         when(passwordEncoder.matches("wrongpassword", "encodedPassword123")).thenReturn(false);
 
         assertThrows(CredencialesInvalidasException.class, () -> authService.login(request));
@@ -120,28 +130,62 @@ class AuthServiceImplTest {
     }
 
     @Test
+    @DisplayName("Login Falla: Quinto intento fallido bloquea el usuario")
+    void login_Falla_QuintoIntentoBloquea() {
+        usuarioMock.setIntentosFallidos(4);
+        LoginRequestDTO request = LoginRequestDTO.builder()
+                .correo("juan.perez@example.com")
+                .password("wrongpassword")
+                .build();
+
+        when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
+        when(passwordEncoder.matches("wrongpassword", "encodedPassword123")).thenReturn(false);
+
+        assertThrows(CredencialesInvalidasException.class, () -> authService.login(request));
+
+        assertEquals(5, usuarioMock.getIntentosFallidos());
+        assertTrue(usuarioMock.getBloqueado());
+        verify(usuarioRepository, times(1)).save(usuarioMock);
+    }
+
+    @Test
     @DisplayName("Login Falla: Usuario o contraseña no existen")
     void login_Falla_UsuarioNoExiste() {
         LoginRequestDTO request = LoginRequestDTO.builder()
-                .username("inexistente")
+                .correo("inexistente@example.com")
                 .password("password123")
                 .build();
 
-        when(usuarioRepository.findByUsername("inexistente")).thenReturn(Optional.empty());
+        when(usuarioRepository.findByClienteCorreoIgnoreCase("inexistente@example.com")).thenReturn(Optional.empty());
 
         assertThrows(CredencialesInvalidasException.class, () -> authService.login(request));
     }
 
     @Test
-    @DisplayName("Login Falla: Usuario bloqueado")
+    @DisplayName("Login Falla: Usuario bloqueado o inactivo")
     void login_Falla_UsuarioBloqueado() {
         usuarioMock.setBloqueado(true);
         LoginRequestDTO request = LoginRequestDTO.builder()
-                .username("juanperez")
+                .correo("juan.perez@example.com")
                 .password("password123")
                 .build();
 
-        when(usuarioRepository.findByUsername("juanperez")).thenReturn(Optional.of(usuarioMock));
+        when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
+        when(passwordEncoder.matches("password123", "encodedPassword123")).thenReturn(true);
+
+        assertThrows(ValidacionNegocioException.class, () -> authService.login(request));
+    }
+
+    @Test
+    @DisplayName("Login Falla: Cliente inactivo o nulo")
+    void login_Falla_ClienteInactivo() {
+        clienteMock.setActivo(false);
+        LoginRequestDTO request = LoginRequestDTO.builder()
+                .correo("juan.perez@example.com")
+                .password("password123")
+                .build();
+
+        when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
         when(passwordEncoder.matches("password123", "encodedPassword123")).thenReturn(true);
 
         assertThrows(ValidacionNegocioException.class, () -> authService.login(request));
@@ -187,5 +231,96 @@ class AuthServiceImplTest {
         when(usuarioRepository.existsByUsername("juanperez")).thenReturn(true);
 
         assertThrows(UsuarioYaExisteException.class, () -> authService.register(request));
+    }
+
+    @Test
+    @DisplayName("Registro Falla: Cliente no existe")
+    void register_Falla_ClienteNoExiste() {
+        RegisterRequestDTO request = RegisterRequestDTO.builder()
+                .clienteId(99L)
+                .username("nuevousuario")
+                .password("pass123")
+                .build();
+
+        when(usuarioRepository.existsByUsername("nuevousuario")).thenReturn(false);
+        when(clienteRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(ClienteNoEncontradoException.class, () -> authService.register(request));
+    }
+
+    @Test
+    @DisplayName("Registro Falla: Cliente ya posee un usuario registrado")
+    void register_Falla_ClienteYaTieneUsuario() {
+        RegisterRequestDTO request = RegisterRequestDTO.builder()
+                .clienteId(1L)
+                .username("nuevousuario")
+                .password("pass123")
+                .build();
+
+        when(usuarioRepository.existsByUsername("nuevousuario")).thenReturn(false);
+        when(clienteRepository.findById(1L)).thenReturn(Optional.of(clienteMock));
+        when(usuarioRepository.findByClienteId(1L)).thenReturn(Optional.of(usuarioMock));
+
+        assertThrows(ValidacionNegocioException.class, () -> authService.register(request));
+    }
+
+    @Test
+    @DisplayName("Login con TOTP activo y sin código: exige codigoTotp y no emite token")
+    void login_TotpActivo_SinCodigo_Requerido() {
+        usuarioMock.setTotpHabilitado(true);
+        LoginRequestDTO request = LoginRequestDTO.builder()
+                .correo("juan.perez@example.com").password("password123").build();
+        when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
+        when(passwordEncoder.matches("password123", "encodedPassword123")).thenReturn(true);
+
+        assertThrows(TotpRequeridoException.class, () -> authService.login(request));
+        verify(jwtUtil, never()).generateToken(any(), any());
+        assertEquals(0, usuarioMock.getIntentosFallidos());
+    }
+
+    @Test
+    @DisplayName("Login con TOTP activo y código inválido: suma intento fallido")
+    void login_TotpActivo_CodigoInvalido() {
+        usuarioMock.setTotpHabilitado(true);
+        LoginRequestDTO request = LoginRequestDTO.builder()
+                .correo("juan.perez@example.com").password("password123").codigoTotp("000000").build();
+        when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
+        when(passwordEncoder.matches("password123", "encodedPassword123")).thenReturn(true);
+        when(totpUsuarioService.validarCodigoLogin(usuarioMock, "000000")).thenReturn(false);
+
+        assertThrows(CredencialesInvalidasException.class, () -> authService.login(request));
+        assertEquals(1, usuarioMock.getIntentosFallidos());
+        verify(jwtUtil, never()).generateToken(any(), any());
+    }
+
+    @Test
+    @DisplayName("Login con TOTP activo y código válido: emite token")
+    void login_TotpActivo_CodigoValido() {
+        usuarioMock.setTotpHabilitado(true);
+        LoginRequestDTO request = LoginRequestDTO.builder()
+                .correo("juan.perez@example.com").password("password123").codigoTotp("123456").build();
+        when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
+        when(passwordEncoder.matches("password123", "encodedPassword123")).thenReturn(true);
+        when(totpUsuarioService.validarCodigoLogin(usuarioMock, "123456")).thenReturn(true);
+        when(jwtUtil.generateToken("juanperez", 1L)).thenReturn("mock.jwt.token");
+        when(sesionRepository.findByUsuarioId(10L)).thenReturn(List.of());
+
+        AuthResponseDTO response = authService.login(request);
+
+        assertEquals("mock.jwt.token", response.getToken());
+    }
+
+    @Test
+    @DisplayName("Login sin TOTP activo: no consulta Google Authenticator")
+    void login_SinTotp_NoValidaCodigo() {
+        LoginRequestDTO request = LoginRequestDTO.builder()
+                .correo("juan.perez@example.com").password("password123").build();
+        when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
+        when(passwordEncoder.matches("password123", "encodedPassword123")).thenReturn(true);
+        when(jwtUtil.generateToken("juanperez", 1L)).thenReturn("mock.jwt.token");
+        when(sesionRepository.findByUsuarioId(10L)).thenReturn(List.of());
+
+        assertNotNull(authService.login(request).getToken());
+        verifyNoInteractions(totpUsuarioService);
     }
 }

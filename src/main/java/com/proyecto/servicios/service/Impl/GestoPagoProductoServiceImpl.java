@@ -135,21 +135,27 @@ public class GestoPagoProductoServiceImpl implements GestoPagoProductoService {
                     .productos(dtoList)
                     .build();
 
-            // CONDICIÓN: Si responde HTTP 200 OK (Código "01"), borrar anteriores en BD y guardar la nueva lista ordenada
-            if ("01".equals(codigoNegocio)) {
-                log.info("Respuesta HTTP 200 OK exitosa del proveedor. Eliminando registros anteriores en BD para evitar duplicados...");
-
-                gestoPagoProductoRepository.deleteAllInBatch();
-                log.info("Registros anteriores eliminados de la base de datos.");
-
-                List<GestoPagoProducto> entidadesParaGuardar = mapearEntidadesBd(dtoList);
-                if (!entidadesParaGuardar.isEmpty()) {
-                    gestoPagoProductoRepository.saveAll(entidadesParaGuardar);
-                    log.info("Se guardaron {} productos ordenados por tipoFront en PostgreSQL.", entidadesParaGuardar.size());
-                }
-
-                guardarEnRedis(responseSuccess);
+            // CONDICIÓN: Si el proveedor no responde código "01" o devuelve lista vacía (ej. código "05" Origen Valido),
+            // recurrir al respaldo offline en Base de Datos PostgreSQL para no dejar el catálogo vacío.
+            if (!"01".equals(codigoNegocio) || dtoList.isEmpty()) {
+                log.warn("El proveedor GestoPago devolvió código '{}' (mensaje: '{}') con {} productos. Recurriendo a respaldo en BD PostgreSQL...",
+                        codigoNegocio, mensajeNegocio, dtoList.size());
+                return recuperarDesdeBaseDeDatosOffline("Proveedor respondió código " + codigoNegocio + " (" + mensajeNegocio + ")");
             }
+
+            // CONDICIÓN: Si responde HTTP 200 OK (Código "01") con productos válidos, borrar anteriores en BD y guardar la nueva lista ordenada
+            log.info("Respuesta HTTP 200 OK exitosa del proveedor. Eliminando registros anteriores en BD para evitar duplicados...");
+
+            gestoPagoProductoRepository.deleteAllInBatch();
+            log.info("Registros anteriores eliminados de la base de datos.");
+
+            List<GestoPagoProducto> entidadesParaGuardar = mapearEntidadesBd(dtoList);
+            if (!entidadesParaGuardar.isEmpty()) {
+                gestoPagoProductoRepository.saveAll(entidadesParaGuardar);
+                log.info("Se guardaron {} productos ordenados por tipoFront en PostgreSQL.", entidadesParaGuardar.size());
+            }
+
+            guardarEnRedis(responseSuccess);
 
             return responseSuccess;
 

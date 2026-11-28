@@ -1,0 +1,2729 @@
+{
+  "info": {
+    "name": "EDPOINTSHASSANI",
+    "description": "Todos los endpoints del proyecto HASSANI con cuerpos de ejemplo y respuestas de ejemplo.\n\nGoogle Authenticator: Login → 1b.1 Configurar → 1b.2 Ver QR y escanear → 1b.3 Activar con el código → desde entonces use 'Login con Google Authenticator'.\n\nFlujo de pago: 1) Login → guarda {{jwt}}; 2) Solicitar 2FA; 3) copiar el código del correo en {{codigo2FA}}; 4) Pagar servicio.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{jwt}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "jwt",
+      "value": ""
+    },
+    {
+      "key": "correo",
+      "value": "cliente.demo@example.com"
+    },
+    {
+      "key": "password",
+      "value": "CAMBIAR_POR_CONTRASENA"
+    },
+    {
+      "key": "clienteId",
+      "value": "1"
+    },
+    {
+      "key": "numCuenta",
+      "value": "4000123456"
+    },
+    {
+      "key": "idServicio",
+      "value": "2284"
+    },
+    {
+      "key": "idProducto",
+      "value": "14302"
+    },
+    {
+      "key": "codigo2FA",
+      "value": "123456"
+    },
+    {
+      "key": "codigoTotp",
+      "value": "123456"
+    },
+    {
+      "key": "ultimoUpc",
+      "value": ""
+    },
+    {
+      "key": "biometriaId",
+      "value": "1"
+    },
+    {
+      "key": "gpUsuario",
+      "value": "CAMBIAR_USUARIO_GESTOPAGO"
+    },
+    {
+      "key": "gpPassword",
+      "value": "CAMBIAR_PASSWORD_GESTOPAGO"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Autenticación",
+      "description": "",
+      "item": [
+        {
+          "name": "Login (obtener JWT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Público. Inicia sesión con correo y contraseña. El script guarda el token en la variable {{jwt}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"{{correo}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "200 - Login exitoso",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "Público. Inicia sesión con correo y contraseña. El script guarda el token en la variable {{jwt}}.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"correo\": \"cliente.demo@example.com\",\n  \"password\": \"Password123\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"token\": \"eyJhbGciOiJIUzI1NiJ9.ejemplo.firma\",\n  \"tokenType\": \"Bearer\"\n}"
+            },
+            {
+              "name": "401 - Credenciales inválidas",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "Público. Inicia sesión con correo y contraseña. El script guarda el token en la variable {{jwt}}.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"correo\": \"cliente.demo@example.com\",\n  \"password\": \"incorrecta\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 401,\n  \"mensaje\": \"Credenciales inválidas.\"\n}"
+            },
+            {
+              "name": "400 - Correo vacío",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "Público. Inicia sesión con correo y contraseña. El script guarda el token en la variable {{jwt}}.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"correo\": \"\",\n  \"password\": \"Password123\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 400,\n  \"mensaje\": \"Error de validación en la solicitud.\",\n  \"errores\": {\n    \"campo\": \"mensaje de validación\"\n  }\n}"
+            },
+            {
+              "name": "401 - Falta código Google Authenticator",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "Público. Inicia sesión con correo y contraseña. El script guarda el token en la variable {{jwt}}.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"correo\": \"cliente.demo@example.com\",\n  \"password\": \"Password123\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 401,\n  \"mensaje\": \"Se requiere el código de Google Authenticator (codigoTotp).\",\n  \"data\": {\n    \"totpRequerido\": true\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.token) { pm.collectionVariables.set('jwt', r.token); console.log('JWT guardado'); }",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login con Google Authenticator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Para usuarios con Google Authenticator activo. Escriba en {{codigoTotp}} el código de 6 dígitos que muestra la app.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"{{correo}}\",\n  \"password\": \"{{password}}\",\n  \"codigoTotp\": \"{{codigoTotp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "200 - Login exitoso",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "Para usuarios con Google Authenticator activo. Escriba en {{codigoTotp}} el código de 6 dígitos que muestra la app.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"correo\": \"cliente.demo@example.com\",\n  \"password\": \"Password123\",\n  \"codigoTotp\": \"492039\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"token\": \"eyJhbGciOiJIUzI1NiJ9.ejemplo.firma\",\n  \"tokenType\": \"Bearer\",\n  \"username\": \"usuario.demo\",\n  \"clienteId\": 1,\n  \"expiresInSeconds\": 86400\n}"
+            },
+            {
+              "name": "401 - Código inválido o reutilizado",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "Para usuarios con Google Authenticator activo. Escriba en {{codigoTotp}} el código de 6 dígitos que muestra la app.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"correo\": \"cliente.demo@example.com\",\n  \"password\": \"Password123\",\n  \"codigoTotp\": \"000000\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 401,\n  \"mensaje\": \"Código de Google Authenticator inválido o ya utilizado.\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.token) { pm.collectionVariables.set('jwt', r.token); console.log('JWT guardado'); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar usuario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Público. Crea un usuario para un cliente existente. username 4-50 caracteres, password mínimo 6.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clienteId\": \"{{clienteId}}\",\n  \"username\": \"usuario.demo\",\n  \"password\": \"Password123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "201 - Usuario registrado",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/register",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "register"
+                  ]
+                },
+                "description": "Público. Crea un usuario para un cliente existente. username 4-50 caracteres, password mínimo 6.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"clienteId\": 1,\n  \"username\": \"usuario.demo\",\n  \"password\": \"Password123\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": 1,\n  \"username\": \"usuario.demo\",\n  \"clienteId\": 1,\n  \"activo\": true\n}"
+            },
+            {
+              "name": "400 - Password muy corta",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/register",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "register"
+                  ]
+                },
+                "description": "Público. Crea un usuario para un cliente existente. username 4-50 caracteres, password mínimo 6.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"clienteId\": 1,\n  \"username\": \"usr\",\n  \"password\": \"123\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 400,\n  \"mensaje\": \"Error de validación en la solicitud.\",\n  \"errores\": {\n    \"campo\": \"mensaje de validación\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1b. Google Authenticator (TOTP, requiere JWT)",
+      "description": "",
+      "item": [
+        {
+          "name": "1) Configurar (obtener QR)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/usuarios/totp/configurar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios",
+                "totp",
+                "configurar"
+              ]
+            },
+            "description": "Genera el secreto y devuelve el QR como data URI (qrBase64) y la clave para captura manual (secreto). Para ver el QR en Postman use la petición '2) Ver QR (imagen PNG)'."
+          },
+          "response": [
+            {
+              "name": "200 - QR generado",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/usuarios/totp/configurar",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "usuarios",
+                    "totp",
+                    "configurar"
+                  ]
+                },
+                "description": "Genera el secreto y devuelve el QR como data URI (qrBase64) y la clave para captura manual (secreto). Para ver el QR en Postman use la petición '2) Ver QR (imagen PNG)'."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 0,\n  \"mensaje\": \"Escanee el código QR con Google Authenticator y confirme con /activar.\",\n  \"data\": {\n    \"secreto\": \"JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP\",\n    \"otpauthUri\": \"otpauth://totp/Banco%20GestoPago%3Acliente.demo%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Banco%20GestoPago&algorithm=SHA1&digits=6&period=30\",\n    \"qrBase64\": \"data:image/png;base64,iVBORw0KGgo...\",\n    \"emisor\": \"Banco GestoPago\",\n    \"cuenta\": \"cliente.demo@example.com\",\n    \"habilitado\": false\n  }\n}"
+            },
+            {
+              "name": "400 - Ya activo",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/usuarios/totp/configurar",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "usuarios",
+                    "totp",
+                    "configurar"
+                  ]
+                },
+                "description": "Genera el secreto y devuelve el QR como data URI (qrBase64) y la clave para captura manual (secreto). Para ver el QR en Postman use la petición '2) Ver QR (imagen PNG)'."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 400,\n  \"mensaje\": \"Google Authenticator ya está activo. Desactívelo antes de vincular un nuevo dispositivo.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "2) Ver QR (imagen PNG)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/usuarios/totp/qr",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios",
+                "totp",
+                "qr"
+              ]
+            },
+            "description": "Devuelve la imagen PNG del QR pendiente; Postman la muestra en la pestaña Body. Escanéela con Google Authenticator."
+          },
+          "response": []
+        },
+        {
+          "name": "3) Activar (confirmar código)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/usuarios/totp/activar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios",
+                "totp",
+                "activar"
+              ]
+            },
+            "description": "Confirma la vinculación con el código de 6 dígitos de la app. Desde aquí el login exige codigoTotp.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"{{codigoTotp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 - Activado",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/usuarios/totp/activar",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "usuarios",
+                    "totp",
+                    "activar"
+                  ]
+                },
+                "description": "Confirma la vinculación con el código de 6 dígitos de la app. Desde aquí el login exige codigoTotp.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"codigo\": \"492039\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 0,\n  \"mensaje\": \"Google Authenticator activado. A partir de ahora el login requiere codigoTotp.\",\n  \"data\": {\n    \"habilitado\": true\n  }\n}"
+            },
+            {
+              "name": "401 - Código inválido",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/usuarios/totp/activar",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "usuarios",
+                    "totp",
+                    "activar"
+                  ]
+                },
+                "description": "Confirma la vinculación con el código de 6 dígitos de la app. Desde aquí el login exige codigoTotp.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"codigo\": \"000000\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 401,\n  \"mensaje\": \"El código de Google Authenticator es inválido o ya fue utilizado.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Estado",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/usuarios/totp/estado",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios",
+                "totp",
+                "estado"
+              ]
+            },
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 - Activo",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/usuarios/totp/estado",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "usuarios",
+                    "totp",
+                    "estado"
+                  ]
+                },
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 0,\n  \"mensaje\": \"Google Authenticator activo.\",\n  \"data\": {\n    \"habilitado\": true\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Desactivar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/usuarios/totp/desactivar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "usuarios",
+                "totp",
+                "desactivar"
+              ]
+            },
+            "description": "Requiere un código válido de la app. Borra el secreto.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"{{codigoTotp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 - Desactivado",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/usuarios/totp/desactivar",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "usuarios",
+                    "totp",
+                    "desactivar"
+                  ]
+                },
+                "description": "Requiere un código válido de la app. Borra el secreto.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"codigo\": \"492039\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 0,\n  \"mensaje\": \"Google Authenticator desactivado.\",\n  \"data\": {\n    \"habilitado\": false\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Clientes",
+      "description": "",
+      "item": [
+        {
+          "name": "Crear cliente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clientes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clientes"
+              ]
+            },
+            "description": "Público. También disponible en /clientes. CURP con formato oficial, sexo M/F/X, teléfonos de 10 dígitos.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Carlos\",\n  \"segundoNombre\": \"Alberto\",\n  \"apellidoPaterno\": \"Hernández\",\n  \"apellidoMaterno\": \"Ruiz\",\n  \"fechaNacimiento\": \"1990-05-15\",\n  \"curp\": \"HERC900515HMCRGR01\",\n  \"rfc\": \"HERC900515XX1\",\n  \"sexo\": \"M\",\n  \"nacionalidad\": \"MEXICANA\",\n  \"estadoCivil\": \"SOLTERO\",\n  \"correo\": \"carlos.hernandez@email.com\",\n  \"movil\": \"5512345678\",\n  \"telefonoAlternativo\": \"5587654321\",\n  \"informacionLaboral\": {\n    \"ocupacion\": \"Ingeniero\",\n    \"empresa\": \"Empresa Demo SA de CV\",\n    \"ingresoMensual\": 25000.0\n  },\n  \"domicilio\": {\n    \"calle\": \"Av. Reforma\",\n    \"numeroExterior\": \"123\",\n    \"numeroInterior\": \"4B\",\n    \"colonia\": \"Juárez\",\n    \"municipio\": \"Cuauhtémoc\",\n    \"estado\": \"Ciudad de México\",\n    \"codigoPostal\": \"06600\",\n    \"pais\": \"MÉXICO\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "201 - Cliente creado",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/clientes",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "clientes"
+                  ]
+                },
+                "description": "Público. También disponible en /clientes. CURP con formato oficial, sexo M/F/X, teléfonos de 10 dígitos.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"Carlos\",\n  \"segundoNombre\": \"Alberto\",\n  \"apellidoPaterno\": \"Hernández\",\n  \"apellidoMaterno\": \"Ruiz\",\n  \"fechaNacimiento\": \"1990-05-15\",\n  \"curp\": \"HERC900515HMCRGR01\",\n  \"rfc\": \"HERC900515XX1\",\n  \"sexo\": \"M\",\n  \"nacionalidad\": \"MEXICANA\",\n  \"estadoCivil\": \"SOLTERO\",\n  \"correo\": \"carlos.hernandez@email.com\",\n  \"movil\": \"5512345678\",\n  \"telefonoAlternativo\": \"5587654321\",\n  \"informacionLaboral\": {\n    \"ocupacion\": \"Ingeniero\",\n    \"empresa\": \"Empresa Demo SA de CV\",\n    \"ingresoMensual\": 25000.0\n  },\n  \"domicilio\": {\n    \"calle\": \"Av. Reforma\",\n    \"numeroExterior\": \"123\",\n    \"numeroInterior\": \"4B\",\n    \"colonia\": \"Juárez\",\n    \"municipio\": \"Cuauhtémoc\",\n    \"estado\": \"Ciudad de México\",\n    \"codigoPostal\": \"06600\",\n    \"pais\": \"MÉXICO\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": 1,\n  \"nombre\": \"Carlos\",\n  \"apellidoPaterno\": \"Hernández\",\n  \"apellidoMaterno\": \"Ruiz\",\n  \"curp\": \"HERC900515HMCRGR01\",\n  \"correo\": \"carlos.hernandez@email.com\",\n  \"activo\": true\n}"
+            },
+            {
+              "name": "400 - CURP inválida",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/clientes",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "clientes"
+                  ]
+                },
+                "description": "Público. También disponible en /clientes. CURP con formato oficial, sexo M/F/X, teléfonos de 10 dígitos.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"Carlos\",\n  \"segundoNombre\": \"Alberto\",\n  \"apellidoPaterno\": \"Hernández\",\n  \"apellidoMaterno\": \"Ruiz\",\n  \"fechaNacimiento\": \"1990-05-15\",\n  \"curp\": \"ABC123\",\n  \"rfc\": \"HERC900515XX1\",\n  \"sexo\": \"M\",\n  \"nacionalidad\": \"MEXICANA\",\n  \"estadoCivil\": \"SOLTERO\",\n  \"correo\": \"carlos.hernandez@email.com\",\n  \"movil\": \"5512345678\",\n  \"telefonoAlternativo\": \"5587654321\",\n  \"informacionLaboral\": {\n    \"ocupacion\": \"Ingeniero\",\n    \"empresa\": \"Empresa Demo SA de CV\",\n    \"ingresoMensual\": 25000.0\n  },\n  \"domicilio\": {\n    \"calle\": \"Av. Reforma\",\n    \"numeroExterior\": \"123\",\n    \"numeroInterior\": \"4B\",\n    \"colonia\": \"Juárez\",\n    \"municipio\": \"Cuauhtémoc\",\n    \"estado\": \"Ciudad de México\",\n    \"codigoPostal\": \"06600\",\n    \"pais\": \"MÉXICO\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 400,\n  \"mensaje\": \"Error de validación en la solicitud.\",\n  \"errores\": {\n    \"campo\": \"mensaje de validación\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.id) pm.collectionVariables.set('clienteId', r.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buscar clientes (filtros)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clientes/busquedas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clientes",
+                "busquedas"
+              ]
+            },
+            "description": "Todos los filtros son opcionales; envíe {} para listar todos.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Carlos\",\n  \"curp\": \"HERC900515HMCRGR01\",\n  \"rfc\": \"HERC900515XX1\",\n  \"correo\": \"carlos.hernandez@email.com\",\n  \"fechaCreacionDesde\": \"2026-01-01T00:00:00\",\n  \"fechaCreacionHasta\": \"2026-12-31T23:59:59\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 - Resultados",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/clientes/busquedas",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "clientes",
+                    "busquedas"
+                  ]
+                },
+                "description": "Todos los filtros son opcionales; envíe {} para listar todos.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"Carlos\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "[\n  {\n    \"id\": 1,\n    \"nombre\": \"Carlos\",\n    \"apellidoPaterno\": \"Hernández\",\n    \"apellidoMaterno\": \"Ruiz\",\n    \"curp\": \"HERC900515HMCRGR01\",\n    \"correo\": \"carlos.hernandez@email.com\",\n    \"activo\": true\n  }\n]"
+            },
+            {
+              "name": "200 - Sin filtros",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/clientes/busquedas",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "clientes",
+                    "busquedas"
+                  ]
+                },
+                "description": "Todos los filtros son opcionales; envíe {} para listar todos.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "[\n  {\n    \"id\": 1,\n    \"nombre\": \"Carlos\",\n    \"apellidoPaterno\": \"Hernández\",\n    \"apellidoMaterno\": \"Ruiz\",\n    \"curp\": \"HERC900515HMCRGR01\",\n    \"correo\": \"carlos.hernandez@email.com\",\n    \"activo\": true\n  }\n]"
+            }
+          ]
+        },
+        {
+          "name": "Dar de baja cliente",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/clientes/baja",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "clientes",
+                "baja"
+              ]
+            },
+            "description": "Baja lógica del cliente.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{clienteId}}\",\n  \"motivo\": \"Cancelación voluntaria solicitada por el titular\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 - Cliente dado de baja",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/clientes/baja",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "clientes",
+                    "baja"
+                  ]
+                },
+                "description": "Baja lógica del cliente.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id\": 1,\n  \"motivo\": \"Cancelación voluntaria solicitada por el titular\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": 1,\n  \"nombre\": \"Carlos\",\n  \"apellidoPaterno\": \"Hernández\",\n  \"apellidoMaterno\": \"Ruiz\",\n  \"curp\": \"HERC900515HMCRGR01\",\n  \"correo\": \"carlos.hernandez@email.com\",\n  \"activo\": false\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Cuentas",
+      "description": "",
+      "item": [
+        {
+          "name": "Cuenta por número",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/cuentas/{{numCuenta}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cuentas",
+                "{{numCuenta}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 - Cuenta",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/cuentas/{{numCuenta}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "cuentas",
+                    "{{numCuenta}}"
+                  ]
+                },
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": 1,\n  \"numeroCuenta\": \"4000123456\",\n  \"clienteId\": 1,\n  \"estatus\": \"ACTIVA\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Saldo de cuenta",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/cuentas/{{numCuenta}}/saldo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cuentas",
+                "{{numCuenta}}",
+                "saldo"
+              ]
+            },
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 - Saldo",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/cuentas/{{numCuenta}}/saldo",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "cuentas",
+                    "{{numCuenta}}",
+                    "saldo"
+                  ]
+                },
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"saldoDisponible\": 5000.0,\n  \"saldoRetenido\": 0.0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Cuentas activas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/cuentas/activas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cuentas",
+                "activas"
+              ]
+            },
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 - Lista",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/cuentas/activas",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "cuentas",
+                    "activas"
+                  ]
+                },
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "[\n  {\n    \"id\": 1,\n    \"numeroCuenta\": \"4000123456\",\n    \"clienteId\": 1,\n    \"estatus\": \"ACTIVA\"\n  }\n]"
+            }
+          ]
+        },
+        {
+          "name": "Cuentas de un cliente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/cuentas/cliente/{{clienteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cuentas",
+                "cliente",
+                "{{clienteId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 - Lista",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/cuentas/cliente/{{clienteId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "cuentas",
+                    "cliente",
+                    "{{clienteId}}"
+                  ]
+                },
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "[\n  {\n    \"id\": 1,\n    \"numeroCuenta\": \"4000123456\",\n    \"clienteId\": 1,\n    \"estatus\": \"ACTIVA\"\n  }\n]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Biometría",
+      "description": "",
+      "item": [
+        {
+          "name": "Registrar biometría",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/biometria",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "biometria"
+              ]
+            },
+            "description": "tipoBiometria: HUELLA_DACTILAR | RECONOCIMIENTO_FACIAL | IRIS | PATRON_VOZ",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clienteId\": \"{{clienteId}}\",\n  \"tipoBiometria\": \"HUELLA_DACTILAR\",\n  \"vectorCaracteristicas\": \"BASE64_VECTOR_EJEMPLO\",\n  \"hashBiometrico\": \"a1b2c3d4e5f6\",\n  \"algoritmo\": \"SHA-256\",\n  \"puntuacionCalidad\": 95.5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 - Registrada",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/biometria",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "biometria"
+                  ]
+                },
+                "description": "tipoBiometria: HUELLA_DACTILAR | RECONOCIMIENTO_FACIAL | IRIS | PATRON_VOZ",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"clienteId\": 1,\n  \"tipoBiometria\": \"HUELLA_DACTILAR\",\n  \"vectorCaracteristicas\": \"BASE64_VECTOR_EJEMPLO\",\n  \"hashBiometrico\": \"a1b2c3d4e5f6\",\n  \"algoritmo\": \"SHA-256\",\n  \"puntuacionCalidad\": 95.5\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"clienteId\": 1,\n  \"tipoBiometria\": \"HUELLA_DACTILAR\",\n  \"vectorCaracteristicas\": \"BASE64_VECTOR_EJEMPLO\",\n  \"hashBiometrico\": \"a1b2c3d4e5f6\",\n  \"algoritmo\": \"SHA-256\",\n  \"puntuacionCalidad\": 95.5,\n  \"id\": 1,\n  \"activo\": true,\n  \"fechaRegistro\": \"2026-11-27T19:00:00\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.id) pm.collectionVariables.set('biometriaId', r.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Biometrías de un cliente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/biometria/cliente/{{clienteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "biometria",
+                "cliente",
+                "{{clienteId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 - Lista",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/biometria/cliente/{{clienteId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "biometria",
+                    "cliente",
+                    "{{clienteId}}"
+                  ]
+                },
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "[\n  {\n    \"clienteId\": 1,\n    \"tipoBiometria\": \"HUELLA_DACTILAR\",\n    \"vectorCaracteristicas\": \"BASE64_VECTOR_EJEMPLO\",\n    \"hashBiometrico\": \"a1b2c3d4e5f6\",\n    \"algoritmo\": \"SHA-256\",\n    \"puntuacionCalidad\": 95.5,\n    \"id\": 1,\n    \"activo\": true\n  }\n]"
+            }
+          ]
+        },
+        {
+          "name": "Desactivar biometría",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/biometria/{{biometriaId}}/desactivar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "biometria",
+                "{{biometriaId}}",
+                "desactivar"
+              ]
+            },
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 - Desactivada",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/biometria/{{biometriaId}}/desactivar",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "biometria",
+                    "{{biometriaId}}",
+                    "desactivar"
+                  ]
+                },
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"clienteId\": 1,\n  \"tipoBiometria\": \"HUELLA_DACTILAR\",\n  \"vectorCaracteristicas\": \"BASE64_VECTOR_EJEMPLO\",\n  \"hashBiometrico\": \"a1b2c3d4e5f6\",\n  \"algoritmo\": \"SHA-256\",\n  \"puntuacionCalidad\": 95.5,\n  \"id\": 1,\n  \"activo\": false\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. GestoPago - Productos",
+      "description": "",
+      "item": [
+        {
+          "name": "Catálogo de productos (GET)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gestopago/productos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gestopago",
+                "productos"
+              ]
+            },
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 - Catálogo",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/gestopago/productos",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "gestopago",
+                    "productos"
+                  ]
+                },
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 0,\n  \"mensaje\": \"Consulta exitosa\",\n  \"productos\": [\n    {\n      \"idServicio\": \"2284\",\n      \"idProducto\": \"14302\",\n      \"servicio\": \"Telcel\",\n      \"producto\": \"Recarga $100\",\n      \"precio\": 100.0\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Consultar productos con credenciales (POST)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gestopago/productos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gestopago",
+                "productos"
+              ]
+            },
+            "description": "usuario obligatorio, password mínimo 7 caracteres.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuario\": \"{{gpUsuario}}\",\n  \"password\": \"{{gpPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 - Catálogo",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/gestopago/productos",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "gestopago",
+                    "productos"
+                  ]
+                },
+                "description": "usuario obligatorio, password mínimo 7 caracteres.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"usuario\": \"distribuidor83\",\n  \"password\": \"ClaveDemo1\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 0,\n  \"mensaje\": \"Consulta exitosa\",\n  \"productos\": [\n    {\n      \"idServicio\": \"2284\",\n      \"idProducto\": \"14302\",\n      \"servicio\": \"Telcel\",\n      \"producto\": \"Recarga $100\",\n      \"precio\": 100.0\n    }\n  ]\n}"
+            },
+            {
+              "name": "400 - Password corta",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/gestopago/productos",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "gestopago",
+                    "productos"
+                  ]
+                },
+                "description": "usuario obligatorio, password mínimo 7 caracteres.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"usuario\": \"distribuidor83\",\n  \"password\": \"123\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 400,\n  \"mensaje\": \"Error de validación en la solicitud.\",\n  \"errores\": {\n    \"campo\": \"mensaje de validación\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Sincronizar productos manualmente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gestopago/sincronizar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gestopago",
+                "sincronizar"
+              ]
+            },
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 - Sincronizado",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/gestopago/sincronizar",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "gestopago",
+                    "sincronizar"
+                  ]
+                },
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 0,\n  \"mensaje\": \"Consulta exitosa\",\n  \"productos\": [\n    {\n      \"idServicio\": \"2284\",\n      \"idProducto\": \"14302\",\n      \"servicio\": \"Telcel\",\n      \"producto\": \"Recarga $100\",\n      \"precio\": 100.0\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. GestoPago - Pagos (requiere JWT)",
+      "description": "",
+      "item": [
+        {
+          "name": "Solicitar código 2FA (OTP por correo)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gestopago/pagos/solicitar-2fa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gestopago",
+                "pagos",
+                "solicitar-2fa"
+              ]
+            },
+            "description": "Envía un OTP de 6 dígitos al correo registrado del cliente vía Brevo. También disponible en /otp. Después copie el código recibido a la variable {{codigo2FA}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numCuenta\": \"{{numCuenta}}\",\n  \"idServicio\": \"{{idServicio}}\",\n  \"idProducto\": \"{{idProducto}}\",\n  \"monto\": 100.0,\n  \"telefono\": \"5512345678\",\n  \"referencia\": \"REF-987654\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 - OTP enviado",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/gestopago/pagos/solicitar-2fa",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "gestopago",
+                    "pagos",
+                    "solicitar-2fa"
+                  ]
+                },
+                "description": "Envía un OTP de 6 dígitos al correo registrado del cliente vía Brevo. También disponible en /otp. Después copie el código recibido a la variable {{codigo2FA}}.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"numCuenta\": \"4000123456\",\n  \"idServicio\": \"2284\",\n  \"idProducto\": \"14302\",\n  \"monto\": 100.0,\n  \"telefono\": \"5512345678\",\n  \"referencia\": \"REF-987654\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 0,\n  \"mensaje\": \"Código de segunda autenticación enviado con éxito a su correo electrónico registrado.\",\n  \"data\": {\n    \"vigenciaSegundos\": 300,\n    \"correoEnmascarado\": \"c***z@email.com\",\n    \"monto\": 100.0\n  }\n}"
+            },
+            {
+              "name": "422 - Saldo insuficiente",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/gestopago/pagos/solicitar-2fa",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "gestopago",
+                    "pagos",
+                    "solicitar-2fa"
+                  ]
+                },
+                "description": "Envía un OTP de 6 dígitos al correo registrado del cliente vía Brevo. También disponible en /otp. Después copie el código recibido a la variable {{codigo2FA}}.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"numCuenta\": \"4000123456\",\n  \"idServicio\": \"2284\",\n  \"idProducto\": \"14302\",\n  \"monto\": 999999.0,\n  \"telefono\": \"5512345678\",\n  \"referencia\": \"REF-987654\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 422,\n  \"mensaje\": \"Saldo insuficiente para realizar el pago.\"\n}"
+            },
+            {
+              "name": "401 - Sin token",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/gestopago/pagos/solicitar-2fa",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "gestopago",
+                    "pagos",
+                    "solicitar-2fa"
+                  ]
+                },
+                "description": "Envía un OTP de 6 dígitos al correo registrado del cliente vía Brevo. También disponible en /otp. Después copie el código recibido a la variable {{codigo2FA}}.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"numCuenta\": \"{{numCuenta}}\",\n  \"idServicio\": \"{{idServicio}}\",\n  \"idProducto\": \"{{idProducto}}\",\n  \"monto\": 100.0,\n  \"telefono\": \"5512345678\",\n  \"referencia\": \"REF-987654\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 401,\n  \"mensaje\": \"Autenticación requerida: envíe un token JWT válido en el encabezado Authorization.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Pagar servicio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gestopago/pagos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gestopago",
+                "pagos"
+              ]
+            },
+            "description": "Requiere codigo2FA de 6 dígitos y teléfono o referencia. Respuestas: 200 (codigo 0) aplicado, 202 (codigo 82) pendiente, 422 rechazado. Guarda el upc en {{ultimoUpc}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numCuenta\": \"{{numCuenta}}\",\n  \"idServicio\": \"{{idServicio}}\",\n  \"idProducto\": \"{{idProducto}}\",\n  \"monto\": 100.0,\n  \"telefono\": \"5512345678\",\n  \"referencia\": \"REF-987654\",\n  \"codigo2FA\": \"{{codigo2FA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 - Pago aplicado",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/gestopago/pagos",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "gestopago",
+                    "pagos"
+                  ]
+                },
+                "description": "Requiere codigo2FA de 6 dígitos y teléfono o referencia. Respuestas: 200 (codigo 0) aplicado, 202 (codigo 82) pendiente, 422 rechazado. Guarda el upc en {{ultimoUpc}}.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"numCuenta\": \"4000123456\",\n  \"idServicio\": \"2284\",\n  \"idProducto\": \"14302\",\n  \"monto\": 100.0,\n  \"telefono\": \"5512345678\",\n  \"referencia\": \"REF-987654\",\n  \"codigo2FA\": \"123456\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 0,\n  \"mensaje\": \"Pago aplicado exitosamente.\",\n  \"data\": {\n    \"upc\": \"UPC123456789\",\n    \"estado\": \"APLICADO\",\n    \"mensaje\": \"Pago aplicado exitosamente.\",\n    \"monto\": 100.0\n  }\n}"
+            },
+            {
+              "name": "202 - Pendiente de confirmación",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/gestopago/pagos",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "gestopago",
+                    "pagos"
+                  ]
+                },
+                "description": "Requiere codigo2FA de 6 dígitos y teléfono o referencia. Respuestas: 200 (codigo 0) aplicado, 202 (codigo 82) pendiente, 422 rechazado. Guarda el upc en {{ultimoUpc}}.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"numCuenta\": \"4000123456\",\n  \"idServicio\": \"2284\",\n  \"idProducto\": \"14302\",\n  \"monto\": 100.0,\n  \"telefono\": \"5512345678\",\n  \"referencia\": \"REF-987654\",\n  \"codigo2FA\": \"123456\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 82,\n  \"mensaje\": \"Operación pendiente de confirmación por el proveedor.\",\n  \"data\": {\n    \"upc\": \"UPC123456789\",\n    \"estado\": \"PENDIENTE_CONFIRMACION\",\n    \"mensaje\": \"Pago aplicado exitosamente.\",\n    \"monto\": 100.0\n  }\n}"
+            },
+            {
+              "name": "422 - Rechazado",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/gestopago/pagos",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "gestopago",
+                    "pagos"
+                  ]
+                },
+                "description": "Requiere codigo2FA de 6 dígitos y teléfono o referencia. Respuestas: 200 (codigo 0) aplicado, 202 (codigo 82) pendiente, 422 rechazado. Guarda el upc en {{ultimoUpc}}.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"numCuenta\": \"4000123456\",\n  \"idServicio\": \"2284\",\n  \"idProducto\": \"14302\",\n  \"monto\": 100.0,\n  \"telefono\": \"5512345678\",\n  \"referencia\": \"REF-987654\",\n  \"codigo2FA\": \"123456\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 422,\n  \"mensaje\": \"El pago fue rechazado por el proveedor.\",\n  \"data\": {\n    \"upc\": \"UPC123456789\",\n    \"estado\": \"RECHAZADO\",\n    \"mensaje\": \"Pago aplicado exitosamente.\",\n    \"monto\": 100.0\n  }\n}"
+            },
+            {
+              "name": "400 - Código 2FA inválido",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/gestopago/pagos",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "gestopago",
+                    "pagos"
+                  ]
+                },
+                "description": "Requiere codigo2FA de 6 dígitos y teléfono o referencia. Respuestas: 200 (codigo 0) aplicado, 202 (codigo 82) pendiente, 422 rechazado. Guarda el upc en {{ultimoUpc}}.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"numCuenta\": \"4000123456\",\n  \"idServicio\": \"2284\",\n  \"idProducto\": \"14302\",\n  \"monto\": 100.0,\n  \"telefono\": \"5512345678\",\n  \"referencia\": \"REF-987654\",\n  \"codigo2FA\": \"12ab\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 400,\n  \"mensaje\": \"Error de validación en la solicitud.\",\n  \"errores\": {\n    \"campo\": \"mensaje de validación\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.upc) pm.collectionVariables.set('ultimoUpc', r.data.upc);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conciliar transacción pendiente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gestopago/pagos/confirmar/{{ultimoUpc}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gestopago",
+                "pagos",
+                "confirmar",
+                "{{ultimoUpc}}"
+              ]
+            },
+            "description": "Consulta el estado de una transacción en timeout y aplica el débito si procede."
+          },
+          "response": [
+            {
+              "name": "200 - Conciliada",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/gestopago/pagos/confirmar/{{ultimoUpc}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "gestopago",
+                    "pagos",
+                    "confirmar",
+                    "{{ultimoUpc}}"
+                  ]
+                },
+                "description": "Consulta el estado de una transacción en timeout y aplica el débito si procede."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"codigo\": 0,\n  \"mensaje\": \"Resultado de conciliación: APLICADO\",\n  \"data\": {\n    \"upc\": \"UPC123456789\",\n    \"estado\": \"APLICADO\",\n    \"mensaje\": \"Pago aplicado exitosamente.\",\n    \"monto\": 100.0\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Utilidades",
+      "description": "",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            },
+            "description": "Requiere JWT (no está en las rutas públicas)."
+          },
+          "response": [
+            {
+              "name": "200 - UP",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/actuator/health",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "actuator",
+                    "health"
+                  ]
+                },
+                "description": "Requiere JWT (no está en las rutas públicas)."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"UP\"\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
