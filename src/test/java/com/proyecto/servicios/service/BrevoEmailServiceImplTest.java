@@ -12,7 +12,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.SimpleMailMessage;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -23,6 +24,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -65,18 +67,24 @@ class BrevoEmailServiceImplTest {
     @DisplayName("Envío con JavaMailSender exitoso")
     void enviarOtpPago_JavaMailSender_Exitoso() {
         when(mailSenderProvider.getIfAvailable()).thenReturn(mailSender);
-        doNothing().when(mailSender).send(any(SimpleMailMessage.class));
+        MimeMessage mime = new MimeMessage((Session) null);
+        when(mailSender.createMimeMessage()).thenReturn(mime);
+        doNothing().when(mailSender).send(any(MimeMessage.class));
 
         assertDoesNotThrow(() -> emailService.enviarOtpPago("usuario@example.com", "Juan", "123456", "2284", "14302", new BigDecimal("100.00"), 5));
 
-        verify(mailSender, times(1)).send(any(SimpleMailMessage.class));
+        verify(mailSender, times(1)).send(any(MimeMessage.class));
+        // Se envía como multipart (texto + HTML) con el asunto de la plantilla
+        assertTrue(assertDoesNotThrow(() -> mime.getSubject()).startsWith("Tu código de verificación"));
+        assertTrue(assertDoesNotThrow(() -> mime.getContent()) instanceof jakarta.mail.internet.MimeMultipart);
     }
 
     @Test
     @DisplayName("Envío con JavaMailSender lanza excepción y recurre a fallback")
     void enviarOtpPago_JavaMailSender_Falla() {
         when(mailSenderProvider.getIfAvailable()).thenReturn(mailSender);
-        doThrow(new MailSendException("SMTP error")).when(mailSender).send(any(SimpleMailMessage.class));
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+        doThrow(new MailSendException("SMTP error")).when(mailSender).send(any(MimeMessage.class));
 
         assertDoesNotThrow(() -> emailService.enviarOtpPago("usuario@example.com", "Juan", "123456", "2284", "14302", new BigDecimal("100.00"), 5));
     }

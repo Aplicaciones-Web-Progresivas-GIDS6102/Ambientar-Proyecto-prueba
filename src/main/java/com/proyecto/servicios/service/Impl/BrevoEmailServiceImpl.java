@@ -1,12 +1,16 @@
 package com.proyecto.servicios.service.Impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.proyecto.servicios.repositorys.gestopago.GestoPagoProductoRepository;
 import com.proyecto.servicios.service.EmailService;
+import com.proyecto.servicios.service.OtpCorreoPlantilla;
+import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 import java.io.OutputStream;
@@ -28,8 +32,12 @@ import java.util.Map;
 @Slf4j
 public class BrevoEmailServiceImpl implements EmailService {
 
+    /** Intentos permitidos por código (debe coincidir con SegundoFactorServiceImpl). */
+    private static final int MAX_INTENTOS = 3;
+
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final ObjectMapper objectMapper;
+    private final GestoPagoProductoRepository productoRepository;
 
     @Value("${brevo.api.key:}")
     private String brevoApiKey;
@@ -45,8 +53,16 @@ public class BrevoEmailServiceImpl implements EmailService {
 
     public BrevoEmailServiceImpl(ObjectProvider<JavaMailSender> mailSenderProvider,
                                  ObjectMapper objectMapper) {
+        this(mailSenderProvider, objectMapper, null);
+    }
+
+    @Autowired
+    public BrevoEmailServiceImpl(ObjectProvider<JavaMailSender> mailSenderProvider,
+                                 ObjectMapper objectMapper,
+                                 GestoPagoProductoRepository productoRepository) {
         this.mailSenderProvider = mailSenderProvider;
         this.objectMapper = objectMapper;
+        this.productoRepository = productoRepository;
     }
 
     @Override
@@ -58,24 +74,17 @@ public class BrevoEmailServiceImpl implements EmailService {
         }
 
         String maskedEmail = enmascararCorreo(destinatario);
-        String subject = "Código de seguridad para su pago de servicio - " + fromName;
-        String textBody = String.format(
-                "Estimado(a) %s,\n\n" +
-                "Su código de segunda autenticación (2FA) para autorizar el pago del servicio (ID: %s, Producto: %s) " +
-                "por un monto de $%.2f MXN es:\n\n" +
-                "[%s]\n\n" +
-                "Este código es de uso único y tiene una vigencia de %d minutos. " +
-                "Tiene un máximo de 3 intentos de validación. Si usted no reconoció esta operación, por favor contacte a su banco inmediatamente.\n\n" +
-                "Atentamente,\n%s",
-                nombreCliente != null ? nombreCliente : "Cliente",
-                idServicio, idProducto, monto,
-                codigoOtp, vigenciaMinutos, fromName
-        );
+        OtpCorreoPlantilla.Datos datos = new OtpCorreoPlantilla.Datos(
+                nombreCliente, codigoOtp, describirOperacion(idServicio, idProducto),
+                monto, vigenciaMinutos, MAX_INTENTOS, fromName);
+        String subject = OtpCorreoPlantilla.asunto(datos);
+        String textBody = OtpCorreoPlantilla.texto(datos);
+        String htmlBody = OtpCorreoPlantilla.html(datos);
 
         // 1. Intentar envío vía Brevo REST API si hay API key configurada
         if (brevoApiKey != null && !brevoApiKey.isBlank() && !brevoApiKey.startsWith("CAMBIAR")) {
             try {
-                enviarViaBrevoApi(destinatario, nombreCliente, subject, textBody);
+                enviarViaBrevoApi(destinatario, nombreCliente, subject, textBody, htmlBody);
                 log.info("Notificación OTP 2FA enviada exitosamente vía Brevo API al destinatario: {}", maskedEmail);
                 return;
             } catch (Exception e) {
@@ -87,11 +96,12 @@ public class BrevoEmailServiceImpl implements EmailService {
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
         if (mailSender != null) {
             try {
-                SimpleMailMessage message = new SimpleMailMessage();
-                message.setFrom(fromEmail);
-                message.setTo(destinatario);
-                message.setSubject(subject);
-                message.setText(textBody);
+                MimeMessage message = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+                helper.setFrom(fromEmail, fromName);
+                helper.setTo(destinatario);
+                helper.setSubject(subject);
+                helper.setText(textBody, htmlBody);
                 mailSender.send(message);
                 log.info("Notificación OTP 2FA enviada exitosamente vía JavaMailSender a: {}", maskedEmail);
                 return;
@@ -107,7 +117,31 @@ public class BrevoEmailServiceImpl implements EmailService {
                 codigoOtp, vigenciaMinutos, destinatario);
     }
 
-    private void enviarViaBrevoApi(String destinatario, String nombreCliente, String subject, String body) throws Exception {
+    /**
+     * Nombre legible de la operación a partir del catálogo de GestoPago (p. ej. "ABIB — ABIB 100").
+     * Si el producto no está en el catálogo se usan sus identificadores.
+     */
+    String describirOperacion(String idServicio, String idProducto) {
+        if (productoRepository != null && idServicio != null && idProducto != null) {
+            try {
+                var producto = productoRepository.findFirstByIdServicioAndIdProducto(idServicio, idProducto);
+                if (producto.isPresent()) {
+                    String servicio = producto.get().getServicio() == null ? "" : producto.get().getServicio().trim();
+                    String nombre = producto.get().getProducto() == null ? "" : producto.get().getProducto().trim();
+                    String descripcion = servicio.isEmpty() ? nombre : (nombre.isEmpty() ? servicio : servicio + " — " + nombre);
+                    if (!descripcion.isEmpty()) {
+                        return "Pago de " + descripcion;
+                    }
+                }
+            } catch (RuntimeException e) {
+                log.debug("No se pudo obtener el nombre del producto para el correo: {}", e.getMessage());
+            }
+        }
+        return "Pago de servicio " + idServicio + " · producto " + idProducto;
+    }
+
+    private void enviarViaBrevoApi(String destinatario, String nombreCliente, String subject,
+                                   String body, String htmlBody) throws Exception {
         URI uri = URI.create(brevoApiUrl + "/smtp/email");
         HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
         conn.setRequestMethod("POST");
@@ -122,6 +156,7 @@ public class BrevoEmailServiceImpl implements EmailService {
         payload.put("sender", Map.of("name", fromName, "email", fromEmail));
         payload.put("to", List.of(Map.of("email", destinatario, "name", nombreCliente != null ? nombreCliente : "Cliente")));
         payload.put("subject", subject);
+        payload.put("htmlContent", htmlBody);
         payload.put("textContent", body);
 
         byte[] jsonBytes = objectMapper.writeValueAsBytes(payload);
