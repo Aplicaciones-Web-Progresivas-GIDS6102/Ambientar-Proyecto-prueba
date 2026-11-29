@@ -92,7 +92,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
 
         Cliente cliente = validarPropiedadYEstado(cuenta, usernameAutenticado);
         validarEstatusCuenta(cuenta);
-        validarProductoYMonto(request);
+        GestoPagoProducto producto = validarProductoYMonto(request);
         Saldo saldo = validarSaldo(cuenta, request.getMonto());
         validarNoDuplicada(cuenta, request);
 
@@ -132,7 +132,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
         if (respuesta.getEstado() == EstadoPagoServicio.APLICADO) {
             descontarSaldo(cuenta, request.getMonto());
         } else {
-            adjuntarComprobanteSiRechazado(respuesta, saldo.getMoneda());
+            adjuntarComprobanteSiRechazado(respuesta, saldo.getMoneda(), producto);
             log.warn("No se realizó descuento de saldo para cuentaId={} debido a estado={}",
                     cuenta.getId(), respuesta.getEstado());
         }
@@ -157,7 +157,11 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                 });
             });
         }
-        adjuntarComprobanteSiRechazado(respuesta, "MXN");
+        GestoPagoProducto productoConciliado = (respuesta != null && respuesta.getIdServicio() != null)
+                ? productoRepository.findFirstByIdServicioAndIdProducto(respuesta.getIdServicio(), respuesta.getIdProducto())
+                        .orElse(null)
+                : null;
+        adjuntarComprobanteSiRechazado(respuesta, "MXN", productoConciliado);
 
         return respuesta;
     }
@@ -166,7 +170,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
      * Ante un rechazo de GestoPago (p. ej. código '01', operación no válida) adjunta el comprobante de
      * PAGO NO VÁLIDO con datos reales únicamente. No altera el estado ni aplica cargos.
      */
-    static void adjuntarComprobanteSiRechazado(PagoServicioResponse respuesta, String moneda) {
+    static void adjuntarComprobanteSiRechazado(PagoServicioResponse respuesta, String moneda, GestoPagoProducto producto) {
         if (respuesta == null || respuesta.getEstado() != EstadoPagoServicio.RECHAZADO) {
             return;
         }
@@ -180,6 +184,9 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                 .mensajeProveedor(respuesta.getMensaje())
                 .idServicio(respuesta.getIdServicio())
                 .idProducto(respuesta.getIdProducto())
+                .producto(producto != null ? nombreProducto(producto) : null)
+                .leyendaProducto(producto != null && producto.getLegend() != null && !producto.getLegend().isBlank()
+                        ? producto.getLegend().trim() : null)
                 .monto(respuesta.getMonto())
                 .moneda(moneda != null ? moneda : "MXN")
                 .leyenda(ComprobantePagoDTO.LEYENDA_PAGO_NO_VALIDO)
@@ -246,7 +253,14 @@ public class PagoServicioServiceImpl implements PagoServicioService {
         }
     }
 
-    private void validarProductoYMonto(PagoServicioRequest request) {
+    private static String nombreProducto(GestoPagoProducto producto) {
+        String servicio = producto.getServicio() != null ? producto.getServicio().trim() : "";
+        String nombre = producto.getProducto() != null ? producto.getProducto().trim() : "";
+        if (servicio.isEmpty()) return nombre.isEmpty() ? null : nombre;
+        return nombre.isEmpty() ? servicio : servicio + " — " + nombre;
+    }
+
+    private GestoPagoProducto validarProductoYMonto(PagoServicioRequest request) {
         GestoPagoProducto producto = productoRepository
                 .findFirstByIdServicioAndIdProducto(request.getIdServicio(), request.getIdProducto())
                 .orElseThrow(() -> productoRepository.existsByIdServicio(request.getIdServicio())
@@ -260,6 +274,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                 throw new ProductoNoValidoException("El monto no corresponde al precio del producto.");
             }
         }
+        return producto;
     }
 
     private Saldo validarSaldo(Cuenta cuenta, BigDecimal monto) {

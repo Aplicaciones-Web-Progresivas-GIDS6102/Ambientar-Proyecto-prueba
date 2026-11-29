@@ -382,6 +382,8 @@ Respuesta de un pago rechazado (`422`):
       "resultado": "RECHAZADO",
       "codigoProveedor": "01",
       "mensajeProveedor": "Operacion no valida",
+      "producto": "ABIB — ABIB 100",
+      "leyendaProducto": "Recibe soporte las 24h del dia marcando desde tu telefono al *787 ... Conserva tu comprobante de pago.",
       "monto": 100.00,
       "moneda": "MXN",
       "leyenda": "PAGO NO VÁLIDO: la operación fue rechazada por GestoPago. No se realizó ningún cargo a su cuenta y este comprobante no ampara un pago."
@@ -393,7 +395,8 @@ Respuesta de un pago rechazado (`422`):
 - `upc` es siempre el que genera nuestro sistema.
 - `numAutorizacion` solo aparece si GestoPago envió uno real (`-1` o vacío significan que no lo envió). Nunca se genera localmente. El valor original se guarda en `gestopago_transacciones.num_autorizacion`.
 - El código y el texto de GestoPago se guardan en `codigo_respuesta` y `mensaje_respuesta`.
-- El frontend muestra el comprobante en el resultado del pago y en el detalle del historial, con opción de imprimirlo.
+- `producto` y `leyendaProducto` salen del catálogo de GestoPago guardado en la base de datos (`gestopago_productos.legend`). Si el producto no tiene leyenda, el campo no se envía.
+- El frontend muestra el comprobante en el resultado del pago y en el detalle del historial, y permite descargarlo como ticket en PDF (jsPDF) o imprimirlo.
 
 Credenciales del servicio externo: usa valores válidos de tu entorno y no los guardes en archivos que compartas.
 

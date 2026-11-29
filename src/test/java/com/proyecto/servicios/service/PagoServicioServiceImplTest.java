@@ -73,7 +73,10 @@ class PagoServicioServiceImplTest {
 
         usuario = Usuario.builder().username(USERNAME).cliente(cliente).activo(true).bloqueado(false).build();
 
-        producto = GestoPagoProducto.builder().idServicio("2284").idProducto("14302").precio(100.0).build();
+        producto = GestoPagoProducto.builder().idServicio("2284").idProducto("14302").precio(100.0)
+                .servicio("ABIB").producto("ABIB 100")
+                .legend("Recibe soporte las 24h del dia marcando desde tu telefono al *787. Conserva tu comprobante de pago.")
+                .build();
 
         when(cuentaRepository.findByNumeroCuenta(CUENTA)).thenReturn(Optional.of(cuenta));
         when(usuarioRepository.findByUsername(USERNAME)).thenReturn(Optional.of(usuario));
@@ -152,6 +155,19 @@ class PagoServicioServiceImplTest {
         assertThat(comprobante.getNumAutorizacion()).isNull();
         assertThat(comprobante.getLeyenda()).contains("PAGO NO VÁLIDO");
         assertThat(comprobante.getMoneda()).isEqualTo("MXN");
+        assertThat(comprobante.getProducto()).isEqualTo("ABIB — ABIB 100");
+        assertThat(comprobante.getLeyendaProducto()).startsWith("Recibe soporte las 24h");
+    }
+
+    @Test
+    void pagoRechazado_sinLeyendaEnCatalogo_noInventaLeyenda() {
+        producto.setLegend("  ");
+        when(gateway.enviar(any())).thenReturn(PagoServicioResponse.builder()
+                .estado(EstadoPagoServicio.RECHAZADO).upc("UPC3").codigoProveedor("01").build());
+
+        PagoServicioResponse r = service.pagarServicio(request(), USERNAME);
+
+        assertThat(r.getComprobante().getLeyendaProducto()).isNull();
     }
 
     @Test
@@ -300,6 +316,19 @@ class PagoServicioServiceImplTest {
 
         PagoServicioResponse resp = service.conciliarTransaccion("UPC1");
         assertThat(resp.getEstado()).isEqualTo(EstadoPagoServicio.APLICADO);
+    }
+
+    @Test
+    void conciliarTransaccion_Rechazada_AdjuntaComprobanteConLeyenda() {
+        when(gateway.confirmar("UPC9")).thenReturn(PagoServicioResponse.builder()
+                .estado(EstadoPagoServicio.RECHAZADO).upc("UPC9").idServicio("2284").idProducto("14302")
+                .mensaje("Not Applied").build());
+
+        PagoServicioResponse resp = service.conciliarTransaccion("UPC9");
+
+        assertThat(resp.getComprobante()).isNotNull();
+        assertThat(resp.getComprobante().getLeyendaProducto()).contains("*787");
+        assertThat(resp.getComprobante().getProducto()).isEqualTo("ABIB — ABIB 100");
     }
 
     @Test

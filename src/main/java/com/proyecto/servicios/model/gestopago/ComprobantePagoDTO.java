@@ -33,6 +33,10 @@ public class ComprobantePagoDTO {
     private String mensajeProveedor;
     private String idServicio;
     private String idProducto;
+    /** Compañía y paquete tal como están en el catálogo de GestoPago (p. ej. "ABIB — ABIB 100"). */
+    private String producto;
+    /** Leyenda del producto en el catálogo de GestoPago (instrucciones de soporte para el cliente). */
+    private String leyendaProducto;
     private BigDecimal monto;
     private String moneda;
     private String leyenda;
