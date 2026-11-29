@@ -130,6 +130,48 @@ class PagoServicioServiceImplTest {
     }
 
     @Test
+    void pagoRechazadoCodigo01_generaComprobanteDePagoNoValidoSinCargo() {
+        java.time.LocalDateTime fecha = java.time.LocalDateTime.of(2026, 11, 29, 10, 30);
+        when(gateway.enviar(any())).thenReturn(PagoServicioResponse.builder()
+                .estado(EstadoPagoServicio.RECHAZADO).upc("UPC-SISTEMA-01")
+                .idServicio("2284").idProducto("14302").monto(new BigDecimal("100.00"))
+                .codigoProveedor("01").mensaje("Operacion no valida").fechaOperacion(fecha).build());
+
+        PagoServicioResponse r = service.pagarServicio(request(), USERNAME);
+
+        assertThat(r.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
+        assertThat(cuenta.getSaldo().getSaldoDisponible()).isEqualByComparingTo("500.00");
+        var comprobante = r.getComprobante();
+        assertThat(comprobante).isNotNull();
+        assertThat(comprobante.getTipo()).isEqualTo("PAGO_NO_VALIDO");
+        assertThat(comprobante.getUpc()).isEqualTo("UPC-SISTEMA-01");
+        assertThat(comprobante.getFechaHora()).isEqualTo(fecha);
+        assertThat(comprobante.getResultado()).isEqualTo("RECHAZADO");
+        assertThat(comprobante.getCodigoProveedor()).isEqualTo("01");
+        assertThat(comprobante.getMensajeProveedor()).isEqualTo("Operacion no valida");
+        assertThat(comprobante.getNumAutorizacion()).isNull();
+        assertThat(comprobante.getLeyenda()).contains("PAGO NO VÁLIDO");
+        assertThat(comprobante.getMoneda()).isEqualTo("MXN");
+    }
+
+    @Test
+    void pagoRechazado_conservaAutorizacionEnviadaPorGestoPago() {
+        when(gateway.enviar(any())).thenReturn(PagoServicioResponse.builder()
+                .estado(EstadoPagoServicio.RECHAZADO).upc("UPC2").codigoProveedor("01").numAutorizacion("554433").build());
+
+        PagoServicioResponse r = service.pagarServicio(request(), USERNAME);
+
+        assertThat(r.getComprobante().getNumAutorizacion()).isEqualTo("554433");
+        assertThat(r.getComprobante().getFechaHora()).isNotNull();
+    }
+
+    @Test
+    void pagoAplicado_noGeneraComprobanteDePagoNoValido() {
+        PagoServicioResponse r = service.pagarServicio(request(), USERNAME);
+        assertThat(r.getComprobante()).isNull();
+    }
+
+    @Test
     void cuentaInexistente() {
         when(cuentaRepository.findByNumeroCuenta(CUENTA)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.pagarServicio(request(), USERNAME)).isInstanceOf(CuentaNoEncontradaException.class);

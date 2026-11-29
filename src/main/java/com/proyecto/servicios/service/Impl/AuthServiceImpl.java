@@ -142,14 +142,24 @@ public class AuthServiceImpl implements AuthService {
         Cliente cliente = clienteRepository.findById(request.getClienteId())
                 .orElseThrow(() -> new ClienteNoEncontradoException("No se encontró el cliente con ID: " + request.getClienteId()));
 
-        if (usuarioRepository.findByClienteId(cliente.getId()).isPresent()) {
+        return crearUsuarioParaCliente(cliente, username, request.getPassword());
+    }
+
+    @Override
+    @Transactional
+    public UsuarioResponseDTO crearUsuarioParaCliente(Cliente cliente, String usernameSolicitado, String password) {
+        String username = usernameSolicitado != null ? usernameSolicitado.trim() : "";
+        if (usuarioRepository.existsByUsername(username)) {
+            throw new UsuarioYaExisteException("El nombre de usuario '" + username + "' ya está registrado.");
+        }
+        if (cliente.getId() != null && usuarioRepository.findByClienteId(cliente.getId()).isPresent()) {
             throw new ValidacionNegocioException("El cliente ya posee un usuario registrado.");
         }
 
         Usuario usuario = Usuario.builder()
                 .cliente(cliente)
                 .username(username)
-                .passwordHash(passwordEncoder.encode(request.getPassword()))
+                .passwordHash(passwordEncoder.encode(password))
                 .activo(true)
                 .intentosFallidos(0)
                 .bloqueado(false)

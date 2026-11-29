@@ -35,12 +35,12 @@ public class DomicilioDTO {
 
     @NotBlank(message = "La colonia es obligatoria.")
     @Size(min = 2, max = 255, message = "La colonia debe contener entre 2 y 255 caracteres.")
-    @Pattern(regexp = "^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑüÜ\\s\\.\\,#\\-]+$", message = "La colonia contiene caracteres inválidos.")
+    @Pattern(regexp = "^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑüÜ\\s\\.\\,#\\-\\(\\)'/°]+$", message = "La colonia contiene caracteres inválidos.")
     private String colonia;
 
     @NotBlank(message = "El municipio o alcaldía es obligatorio.")
     @Size(min = 2, max = 255, message = "El municipio debe contener entre 2 y 255 caracteres.")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\\s\\.\\-]+$", message = "El municipio solo debe contener letras y espacios.")
+    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\\s\\.\\,\\-\\(\\)']+$", message = "El municipio solo debe contener letras y espacios.")
     private String municipio;
 
     @NotBlank(message = "El estado es obligatorio.")
@@ -51,6 +51,12 @@ public class DomicilioDTO {
     @NotBlank(message = "El código postal es obligatorio.")
     @Pattern(regexp = "^\\d{5}$", message = "El código postal debe contener exactamente 5 dígitos numéricos.")
     private String codigoPostal;
+
+    @Size(max = 255, message = "La ciudad no puede exceder 255 caracteres.")
+    private String ciudad;
+
+    @Size(max = 255, message = "La localidad no puede exceder 255 caracteres.")
+    private String localidad;
 
     @Size(min = 2, max = 100, message = "El país debe contener entre 2 y 100 caracteres.")
     @Pattern(regexp = "^(?:$|[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\\s]+)$", message = "El país solo debe contener letras y espacios.")

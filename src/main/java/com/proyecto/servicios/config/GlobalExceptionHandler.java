@@ -50,6 +50,12 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.NOT_FOUND, 404, ex.getMessage());
     }
 
+    @ExceptionHandler(CodigoPostalNoEncontradoException.class)
+    public ResponseEntity<GenericResponse> handleCodigoPostalNoEncontrado(CodigoPostalNoEncontradoException ex) {
+        log.warn("Codigo postal no encontrado: {}", ex.getMessage());
+        return buildResponse(HttpStatus.NOT_FOUND, 404, ex.getMessage());
+    }
+
     @ExceptionHandler(UsuarioNoEncontradoException.class)
     public ResponseEntity<GenericResponse> handleUsuarioNoEncontrado(UsuarioNoEncontradoException ex) {
         log.warn("Usuario no encontrado: {}", ex.getMessage());

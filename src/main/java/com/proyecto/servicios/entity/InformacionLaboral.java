@@ -36,4 +36,12 @@ public class InformacionLaboral {
 
     @Column(name = "ingreso_mensual", nullable = false, precision = 15, scale = 2)
     private BigDecimal ingresoMensual;
+
+    /** Clave del catálogo de profesiones (INEGI SINCO 2019). */
+    @Column(name = "profesion_clave", length = 10)
+    private String profesionClave;
+
+    /** Clave del tabulador de rangos salariales. */
+    @Column(name = "rango_salarial_clave", length = 20)
+    private String rangoSalarialClave;
 }

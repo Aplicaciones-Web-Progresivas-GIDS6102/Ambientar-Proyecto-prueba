@@ -15,6 +15,7 @@ import com.proyecto.servicios.repositorys.SaldoRepository;
 import com.proyecto.servicios.service.CuentaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +40,24 @@ public class CuentaServiceImpl implements CuentaService {
 
     private static final String BANCO_PREFIX = "4000";
     private final Random random = new Random();
+
+    /**
+     * Regla única del saldo inicial de cada cuenta nueva: propiedad cuenta.saldo-inicial de application.properties
+     * (variable de entorno CUENTA_SALDO_INICIAL). El valor por defecto coincide con la regla vigente: 1000.00 MXN.
+     */
+    private BigDecimal saldoInicial = new BigDecimal("1000.00");
+
+    @Value("${cuenta.saldo-inicial:1000.00}")
+    void setSaldoInicial(BigDecimal saldoInicial) {
+        if (saldoInicial == null || saldoInicial.signum() < 0) {
+            throw new IllegalArgumentException("cuenta.saldo-inicial debe ser un monto mayor o igual a cero.");
+        }
+        this.saldoInicial = saldoInicial.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    BigDecimal getSaldoInicial() {
+        return saldoInicial;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -96,8 +115,8 @@ public class CuentaServiceImpl implements CuentaService {
 
         Saldo saldoInicial = Saldo.builder()
                 .cuenta(cuenta)
-                .saldoDisponible(BigDecimal.ZERO)
-                .saldoContable(BigDecimal.ZERO)
+                .saldoDisponible(this.saldoInicial)
+                .saldoContable(this.saldoInicial)
                 .moneda("MXN")
                 .build();
 

@@ -24,4 +24,11 @@ public class PagoServicioResponse {
     private String idProducto;
     private BigDecimal monto;
     private String mensaje;
+    /** Código funcional tal como lo devolvió GestoPago (p. ej. '01', '82'). */
+    private String codigoProveedor;
+    /** Número de autorización solo si GestoPago envió uno real (nunca se genera localmente). */
+    private String numAutorizacion;
+    private java.time.LocalDateTime fechaOperacion;
+    /** Presente solo cuando la operación fue rechazada: comprobante de pago no válido. */
+    private ComprobantePagoDTO comprobante;
 }

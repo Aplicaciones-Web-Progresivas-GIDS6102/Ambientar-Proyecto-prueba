@@ -17,6 +17,8 @@ public class InformacionLaboralMapper {
                 .ocupacion(dto.getOcupacion())
                 .empresa(dto.getEmpresa())
                 .ingresoMensual(dto.getIngresoMensual())
+                .profesionClave(dto.getProfesionClave())
+                .rangoSalarialClave(dto.getRangoSalarialClave())
                 .build();
     }
 
@@ -27,6 +29,8 @@ public class InformacionLaboralMapper {
                 .ocupacion(entity.getOcupacion())
                 .empresa(entity.getEmpresa())
                 .ingresoMensual(entity.getIngresoMensual())
+                .profesionClave(entity.getProfesionClave())
+                .rangoSalarialClave(entity.getRangoSalarialClave())
                 .build();
     }
 }

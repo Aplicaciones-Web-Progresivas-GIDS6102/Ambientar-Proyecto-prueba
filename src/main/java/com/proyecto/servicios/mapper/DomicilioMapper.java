@@ -22,6 +22,8 @@ public class DomicilioMapper {
                 .municipio(dto.getMunicipio())
                 .estado(dto.getEstado())
                 .codigoPostal(dto.getCodigoPostal())
+                .ciudad(dto.getCiudad())
+                .localidad(dto.getLocalidad())
                 .pais(pais)
                 .build();
     }
@@ -37,6 +39,8 @@ public class DomicilioMapper {
                 .municipio(entity.getMunicipio())
                 .estado(entity.getEstado())
                 .codigoPostal(entity.getCodigoPostal())
+                .ciudad(entity.getCiudad())
+                .localidad(entity.getLocalidad())
                 .pais(entity.getPais() != null ? entity.getPais().getNombre() : "MÉXICO")
                 .build();
     }

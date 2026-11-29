@@ -32,6 +32,7 @@ public class ClienteResponseDTO {
     private String curp;
     private String rfc;
     private String sexo;
+    private String entidadNacimiento;
     
     private PaisDTO nacionalidad;
     private EstadoCivilDTO estadoCivil;

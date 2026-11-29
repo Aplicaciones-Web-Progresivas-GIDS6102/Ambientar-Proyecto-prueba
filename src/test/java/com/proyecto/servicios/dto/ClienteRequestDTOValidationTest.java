@@ -55,9 +55,51 @@ class ClienteRequestDTOValidationTest {
         var violations = validateTelefonoMovil("llllllllll");
         assertEquals(1, violations.size());
         assertEquals(
-                "El teléfono móvil solo debe contener números (entre 10 y 15 dígitos).",
+                "El teléfono móvil debe contener exactamente 10 dígitos numéricos.",
                 violations.iterator().next().getMessage()
         );
+    }
+
+    @Test
+    void rejectsNamesShorterThanThreeOrLongerThanSixtyTwoCharacters() {
+        assertEquals("El nombre debe contener entre 3 y 62 caracteres.",
+                validateCampo(ClienteRequestDTO.builder().nombre("Al").build(), "nombre").iterator().next().getMessage());
+        assertEquals("El apellido paterno debe contener entre 3 y 62 caracteres.",
+                validateCampo(ClienteRequestDTO.builder().apellidoPaterno("Li").build(), "apellidoPaterno").iterator().next().getMessage());
+        assertEquals("El apellido materno debe contener entre 3 y 62 caracteres.",
+                validateCampo(ClienteRequestDTO.builder().apellidoMaterno("Ng").build(), "apellidoMaterno").iterator().next().getMessage());
+        assertTrue(validateCampo(ClienteRequestDTO.builder().nombre("A".repeat(63)).build(), "nombre").stream()
+                .anyMatch(v -> v.getMessage().contains("entre 3 y 62")));
+        assertTrue(validateCampo(ClienteRequestDTO.builder().nombre("Ana").build(), "nombre").isEmpty());
+        assertTrue(validateCampo(ClienteRequestDTO.builder().apellidoPaterno("De la Cruz").build(), "apellidoPaterno").isEmpty());
+    }
+
+    @Test
+    void rejectsNamesWithExtraSpacesOrForbiddenCharacters() {
+        assertTrue(validateCampo(ClienteRequestDTO.builder().nombre(" Ana").build(), "nombre").stream()
+                .anyMatch(v -> v.getMessage().contains("sin espacios al inicio")));
+        assertTrue(validateCampo(ClienteRequestDTO.builder().nombre("Ana  María").build(), "nombre").stream()
+                .anyMatch(v -> v.getMessage().contains("dobles")));
+        assertTrue(validateCampo(ClienteRequestDTO.builder().nombre("Ana3").build(), "nombre").stream()
+                .anyMatch(v -> v.getMessage().contains("solo debe contener letras")));
+        assertTrue(validateCampo(ClienteRequestDTO.builder().segundoNombre("Lu").build(), "segundoNombre").stream()
+                .anyMatch(v -> v.getMessage().contains("entre 3 y 62")));
+    }
+
+    @Test
+    void validatesEmailFormatAndEntidadNacimiento() {
+        assertTrue(validateCampo(ClienteRequestDTO.builder().correo("ana@dominio").build(), "correo").stream()
+                .anyMatch(v -> v.getMessage().contains("usuario@dominio.ext")));
+        assertTrue(validateCampo(ClienteRequestDTO.builder().correo("ana.lopez@dominio.com.mx").build(), "correo").isEmpty());
+        assertEquals("La entidad de nacimiento no es válida.",
+                validateCampo(ClienteRequestDTO.builder().entidadNacimiento("XX").build(), "entidadNacimiento").iterator().next().getMessage());
+        assertTrue(validateCampo(ClienteRequestDTO.builder().entidadNacimiento("DF").build(), "entidadNacimiento").isEmpty());
+    }
+
+    private static java.util.Set<jakarta.validation.ConstraintViolation<ClienteRequestDTO>> validateCampo(ClienteRequestDTO request, String campo) {
+        return validator.validate(request).stream()
+                .filter(violation -> violation.getPropertyPath().toString().equals(campo))
+                .collect(java.util.stream.Collectors.toSet());
     }
 
     @Test

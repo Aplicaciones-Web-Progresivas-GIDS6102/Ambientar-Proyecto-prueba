@@ -42,12 +42,26 @@ public class ClienteServiceImpl implements ClienteService {
     @Override
     @Transactional
     public ClienteResponseDTO crearCliente(ClienteRequestDTO dto) {
+        return ClienteMapper.toDTO(crearClienteEntidad(dto));
+    }
+
+    /**
+     * Crea cliente + domicilio + información laboral + cuenta + saldo en la transacción actual
+     * y devuelve la entidad persistida (reutilizado por el registro integral).
+     */
+    @Override
+    @Transactional
+    public Cliente crearClienteEntidad(ClienteRequestDTO dto) {
         log.info("Iniciando registro de nuevo cliente");
         dto.setCorreo(normalizarCorreo(dto.getCorreo()));
 
         // 1. Validación de mayoría de edad (mínimo 18 años)
-        if (Period.between(dto.getFechaNacimiento(), LocalDate.now()).getYears() < 18) {
+        int edad = Period.between(dto.getFechaNacimiento(), LocalDate.now()).getYears();
+        if (edad < 18) {
             throw new ValidacionNegocioException("El cliente debe ser mayor de edad (mínimo 18 años) para realizar el registro.");
+        }
+        if (edad > 120) {
+            throw new ValidacionNegocioException("La fecha de nacimiento no es válida (edad mayor a 120 años).");
         }
 
         // 2. Validaciones de unicidad de negocio (la BD mantiene además restricciones UNIQUE ante concurrencia)
@@ -83,7 +97,7 @@ public class ClienteServiceImpl implements ClienteService {
         clienteGuardado.getCuentas().add(cuentaAutomatica);
 
         log.info("Cliente registrado exitosamente con ID={} y Cuenta N°={}", clienteGuardado.getId(), cuentaAutomatica.getNumeroCuenta());
-        return ClienteMapper.toDTO(clienteGuardado);
+        return clienteGuardado;
     }
 
     @Override

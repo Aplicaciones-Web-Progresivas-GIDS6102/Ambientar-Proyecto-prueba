@@ -49,6 +49,10 @@ public class Cliente {
     @Column(name = "sexo", nullable = false)
     private String sexo;
 
+    /** Clave RENAPO de la entidad de nacimiento (posiciones 12-13 de la CURP). */
+    @Column(name = "entidad_nacimiento", length = 2)
+    private String entidadNacimiento;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "nacionalidad_id", nullable = false)
     @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})

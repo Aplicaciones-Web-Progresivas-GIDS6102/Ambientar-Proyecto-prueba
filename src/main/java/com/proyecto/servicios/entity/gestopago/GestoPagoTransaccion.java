@@ -60,6 +60,10 @@ public class GestoPagoTransaccion {
     @Column(name = "codigo_respuesta", length = 10)
     private String codigoRespuesta;
 
+    /** Número de autorización tal como lo envía GestoPago; nulo si el proveedor no lo envió. */
+    @Column(name = "num_autorizacion", length = 50)
+    private String numAutorizacion;
+
     @Column(name = "mensaje_respuesta", columnDefinition = "TEXT")
     private String mensajeRespuesta;
 

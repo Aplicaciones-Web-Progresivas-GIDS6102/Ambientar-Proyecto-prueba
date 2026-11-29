@@ -51,7 +51,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             path.startsWith("/api/v1/gestopago/productos") ||
             path.startsWith("/gestopago/productos") ||
             path.startsWith("/api/v1/gestopago/sincronizar") ||
-            path.startsWith("/api/v1/productos")) {
+            path.startsWith("/api/v1/productos") ||
+            path.startsWith("/api/v1/catalogos/") ||
+            ("POST".equalsIgnoreCase(method) && "/api/v1/registro".equals(path))) {
             return true;
         }
 

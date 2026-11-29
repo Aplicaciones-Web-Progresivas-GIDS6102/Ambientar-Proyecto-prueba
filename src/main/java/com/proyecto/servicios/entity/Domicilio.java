@@ -47,6 +47,12 @@ public class Domicilio {
     @Column(name = "codigo_postal", nullable = false)
     private String codigoPostal;
 
+    @Column(name = "ciudad")
+    private String ciudad;
+
+    @Column(name = "localidad")
+    private String localidad;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "pais_id", nullable = false)
     @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})

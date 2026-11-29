@@ -185,15 +185,49 @@ class SentTxGatewayImplDirectTest {
     }
 
     @Test
-    @DisplayName("Enviar con respuesta XML exitosa (código 01)")
+    @DisplayName("Enviar con respuesta XML exitosa (código 00)")
     void enviar_XmlExitoso() {
         when(upcGenerator.generarUpc()).thenReturn("UPC_XML_OK");
-        String xml = "<RESPONSE><UPC>UPC_XML_OK</UPC><MENSAJE><CODIGO>01</CODIGO><TEXTO>Pago Exitoso</TEXTO></MENSAJE><NUM_AUTORIZACION>123456</NUM_AUTORIZACION></RESPONSE>";
+        String xml = "<RESPONSE><UPC>UPC_XML_OK</UPC><MENSAJE><CODIGO>00</CODIGO><TEXTO>Pago Exitoso</TEXTO></MENSAJE><NUM_AUTORIZACION>123456</NUM_AUTORIZACION></RESPONSE>";
         when(sentTxClient.sendTx(anyString(), any(), any())).thenReturn(xml);
 
         PagoServicioResponse resp = gateway.enviar(pago);
 
         assertThat(resp.getEstado()).isEqualTo(EstadoPagoServicio.APLICADO);
+        assertThat(resp.getNumAutorizacion()).isEqualTo("123456");
+    }
+
+    @Test
+    @DisplayName("Código 01 de GestoPago es operación no válida: RECHAZADO, conserva autorización enviada y UPC propio")
+    void enviar_Codigo01_EsRechazo() {
+        when(upcGenerator.generarUpc()).thenReturn("UPC_SISTEMA_01");
+        String xml = "<RESPONSE><UPC>OTRO_UPC</UPC><MENSAJE><CODIGO>01</CODIGO><TEXTO>Operacion no valida</TEXTO></MENSAJE><NUM_AUTORIZACION>778899</NUM_AUTORIZACION></RESPONSE>";
+        when(sentTxClient.sendTx(anyString(), any(), any())).thenReturn(xml);
+
+        PagoServicioResponse resp = gateway.enviar(pago);
+
+        assertThat(resp.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
+        assertThat(resp.getUpc()).isEqualTo("UPC_SISTEMA_01");
+        assertThat(resp.getCodigoProveedor()).isEqualTo("01");
+        assertThat(resp.getMensaje()).isEqualTo("Operacion no valida");
+        assertThat(resp.getNumAutorizacion()).isEqualTo("778899");
+        assertThat(resp.getFechaOperacion()).isNotNull();
+        verify(transaccionRepository, atLeastOnce()).save(argThat(tx ->
+                "RECHAZADO".equals(tx.getEstado()) && "01".equals(tx.getCodigoRespuesta())
+                        && "778899".equals(tx.getNumAutorizacion())));
+    }
+
+    @Test
+    @DisplayName("Código 01 sin autorización (-1): no se inventa número de autorización")
+    void enviar_Codigo01_SinAutorizacion() {
+        when(upcGenerator.generarUpc()).thenReturn("UPC_SIN_AUT");
+        String xml = "<RESPONSE><NUM_AUTORIZACION>-1</NUM_AUTORIZACION><MENSAJE><CODIGO>01</CODIGO><TEXTO>Operacion no valida</TEXTO></MENSAJE></RESPONSE>";
+        when(sentTxClient.sendTx(anyString(), any(), any())).thenReturn(xml);
+
+        PagoServicioResponse resp = gateway.enviar(pago);
+
+        assertThat(resp.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
+        assertThat(resp.getNumAutorizacion()).isNull();
     }
 
     @Test
@@ -224,12 +258,24 @@ class SentTxGatewayImplDirectTest {
     @DisplayName("Enviar con respuesta JSON exitosa")
     void enviar_JsonExitoso() {
         when(upcGenerator.generarUpc()).thenReturn("UPC_JSON_OK");
-        String json = "{\"upc\":\"UPC_JSON_OK\",\"codigo\":\"01\",\"mensaje\":\"Applied\",\"data\":\"AUTH789\"}";
+        String json = "{\"upc\":\"UPC_JSON_OK\",\"codigo\":\"00\",\"mensaje\":\"Applied\",\"data\":\"AUTH789\"}";
         when(sentTxClient.sendTx(anyString(), any(), any())).thenReturn(json);
 
         PagoServicioResponse resp = gateway.enviar(pago);
 
         assertThat(resp.getEstado()).isEqualTo(EstadoPagoServicio.APLICADO);
+    }
+
+    @Test
+    @DisplayName("Enviar con respuesta JSON código 01 es rechazo")
+    void enviar_JsonCodigo01_Rechazado() {
+        when(upcGenerator.generarUpc()).thenReturn("UPC_JSON_01");
+        String json = "{\"upc\":\"UPC_JSON_01\",\"codigo\":\"01\",\"mensaje\":\"Operacion no valida\"}";
+        when(sentTxClient.sendTx(anyString(), any(), any())).thenReturn(json);
+
+        PagoServicioResponse resp = gateway.enviar(pago);
+
+        assertThat(resp.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
     }
 
     @Test

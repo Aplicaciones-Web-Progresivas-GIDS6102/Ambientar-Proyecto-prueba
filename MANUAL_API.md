@@ -40,10 +40,10 @@ Cuando falla la validación del cuerpo (`@Valid`), `codigo` es `1` y el mensaje 
 
 ## 3. Flujo recomendado
 
-1. **POST** `/api/v1/clientes`: crea el cliente, su domicilio, su información laboral (opcional) y una cuenta con saldo 0.00. De la respuesta toma `id` y `cuentas[0].numeroCuenta`.
-2. **POST** `/auth/register`: asocia usuario y contraseña al `clienteId`.
-3. **POST** `/auth/login` con el correo y la contraseña: devuelve el `token`.
-4. En las rutas protegidas envía `Authorization: Bearer <token>`.
+1. **POST** `/api/v1/registro` (recomendado, sección 4.4): en un solo envío y una sola transacción crea cliente, domicilio, información laboral, cuenta, saldo inicial (`cuenta.saldo-inicial`, 1,000.00 MXN) y usuario con contraseña BCrypt.
+   - Flujo anterior, que se conserva por compatibilidad: **POST** `/api/v1/clientes` y luego **POST** `/auth/register` con el `clienteId`.
+2. **POST** `/auth/login` con el correo y la contraseña: devuelve el `token`.
+3. En las rutas protegidas envía `Authorization: Bearer <token>`.
 
 Reglas de sesión:
 
@@ -95,13 +95,15 @@ Las rutas están disponibles bajo `/api/v1/clientes` y `/clientes`. Los ejemplos
 
 Reglas de validación:
 
-- Nombre y apellidos: entre 2 y 50 letras y espacios. El segundo nombre es opcional.
+- Nombre, apellido paterno y apellido materno: entre **3 y 62** caracteres, solo letras (acentos, ñ, ü) separadas por un espacio, sin espacios al inicio, al final ni dobles. El segundo nombre es opcional, con las mismas reglas.
+- `entidadNacimiento`: clave RENAPO de 2 letras (`AS` … `ZS`, `NE`). Obligatoria en el registro integral.
 - `fechaNacimiento` en formato `AAAA-MM-DD`. El cliente debe ser mayor de 18 años.
-- `curp`: 18 caracteres con formato oficial. `rfc`: 12 caracteres (persona moral) o 13 (persona física).
+- `curp`: 18 caracteres con formato oficial (sexo `H`, `M` o `X`). `rfc`: 12 caracteres (persona moral) o 13 (persona física).
 - `sexo`: `M`, `F` o `X`.
-- `correo`: válido y único, sin distinguir mayúsculas.
+- `correo`: formato `usuario@dominio.ext`, único, sin distinguir mayúsculas.
 - `telefonoMovil` (o el alias `movil`): **exactamente 10 dígitos**. `telefonoAlternativo`: opcional, de 10 a 15 dígitos.
-- `domicilio` es obligatorio. `codigoPostal` tiene 5 dígitos.
+- `domicilio` es obligatorio. `codigoPostal` tiene 5 dígitos. Campos opcionales nuevos: `ciudad` y `localidad`.
+- `informacionLaboral` acepta además `profesionClave` y `rangoSalarialClave` (obligatorios en el registro integral).
 - `informacionLaboral` es opcional. `ingresoMensual` debe ser mayor que cero. También se aceptan los campos planos `ocupacion`, `empresa` e `ingresoMensual`.
 - El alta **no** crea credenciales. Para eso usa `POST /auth/register`.
 
@@ -135,6 +137,113 @@ Errores: `400` por validación, `409` si la CURP, el RFC o el correo ya existen.
 
 Marca el cliente como inactivo, guarda la fecha de baja y desactiva sus cuentas. No borra registros. Responde `404` si el cliente no existe y `409` si ya estaba dado de baja.
 
+### 4.4 Registro integral en un solo envío
+
+**POST** `/api/v1/registro` · Pública · Responde `201 Created`
+
+```json
+{
+  "cliente": {
+    "nombre": "Juan",
+    "apellidoPaterno": "Pérez",
+    "apellidoMaterno": "López",
+    "fechaNacimiento": "1990-05-15",
+    "sexo": "M",
+    "entidadNacimiento": "DF",
+    "curp": "PELJ900515HDFRPN07",
+    "rfc": "PELJ900515XXX",
+    "nacionalidad": "MEXICANA",
+    "estadoCivil": "SOLTERO(A)",
+    "correo": "juan.perez@example.com",
+    "telefonoMovil": "5512345678",
+    "informacionLaboral": {
+      "ocupacion": "Investigadores y profesionistas en ciencias exactas, biológicas, ingeniería, informática y en telecomunicaciones",
+      "profesionClave": "22",
+      "empresa": "Empresa de ejemplo",
+      "rangoSalarialClave": "RS02",
+      "ingresoMensual": 15000.00
+    },
+    "domicilio": {
+      "calle": "Avenida Insurgentes",
+      "numeroExterior": "123",
+      "colonia": "Del Valle Centro",
+      "municipio": "Benito Juárez",
+      "estado": "Ciudad de México",
+      "ciudad": "Ciudad de México",
+      "localidad": "Ciudad de México",
+      "codigoPostal": "03100",
+      "pais": "MÉXICO"
+    }
+  },
+  "credenciales": {
+    "username": "juanp",
+    "password": "ClaveDemo123",
+    "confirmacionPassword": "ClaveDemo123"
+  }
+}
+```
+
+Obtén `curp` y `rfc` con `POST /api/v1/catalogos/claves-identidad` (sección 4.5). El `rfc` del ejemplo es ilustrativo: usa el que devuelva ese endpoint.
+
+Reglas adicionales (además de las de la sección 4.1):
+
+- `credenciales.username`: 4 a 50 caracteres (letras, números, `.`, `_`, `-`), único. `password`: mínimo 6. `confirmacionPassword` debe coincidir.
+- `entidadNacimiento` y `telefonoMovil` son obligatorios.
+- La CURP debe coincidir en sus 16 primeras posiciones con la calculada a partir de nombre, apellidos, fecha, sexo y entidad, y su dígito verificador debe ser correcto. El RFC debe coincidir en sus 10 primeras posiciones y tener un dígito verificador correcto. La homoclave puede diferir (la asignan RENAPO y el SAT).
+- `profesionClave` y `rangoSalarialClave` deben existir en los catálogos. `ingresoMensual` debe estar dentro del rango elegido. La `ocupacion` se guarda con el nombre del catálogo.
+- Si el catálogo SEPOMEX está cargado, el CP debe existir y `estado`, `municipio` y `colonia` deben corresponder a él. Si no está cargado, se acepta el domicilio capturado.
+- Todo ocurre en una transacción: si algo falla, no se guarda nada.
+
+Respuesta `201`:
+
+```json
+{
+  "codigo": 0,
+  "mensaje": "Registro completado. Ya puede iniciar sesión con su correo y contraseña.",
+  "data": {
+    "clienteId": 15, "usuarioId": 12, "username": "juanp",
+    "numeroCuenta": "4000123456", "saldoInicial": 1000.00, "moneda": "MXN",
+    "curp": "PELJ900515HDFRPN07", "rfc": "PELJ900515XXX",
+    "origenClaves": "CALCULADA_POR_ALGORITMO", "clavesValidadasOficialmente": false
+  }
+}
+```
+
+Errores:
+
+- `400`: por validación (`"Datos no validos: {cliente.nombre=..., credenciales.username=...}"`) o por regla de negocio.
+- `404`: el CP no existe en SEPOMEX.
+- `409`: la CURP, el RFC, el correo o el usuario ya existen.
+
+### 4.5 Catálogos públicos del registro
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/v1/catalogos/profesiones` | Grupos principales del SINCO 2019 (INEGI), agrupados por división |
+| GET | `/api/v1/catalogos/rangos-salariales` | Tabulador de ingreso mensual (`RS01` … `RS06`, MXN) |
+| GET | `/api/v1/catalogos/entidades-federativas` | Claves RENAPO de entidad de nacimiento |
+| GET | `/api/v1/catalogos/estados-civiles` | Estados civiles activos de la tabla `estado_civil` |
+| POST | `/api/v1/catalogos/codigos-postales/consulta` | Cuerpo `{"codigoPostal":"03100"}`. Devuelve estado, municipio, ciudad y colonias. `404` si el CP no existe; `503` si el catálogo SEPOMEX no está cargado |
+| POST | `/api/v1/catalogos/claves-identidad` | Calcula CURP y RFC. Cuerpo: `nombre`, `segundoNombre`, `apellidoPaterno`, `apellidoMaterno`, `fechaNacimiento`, `sexo`, `entidadNacimiento` |
+
+Todas responden con `GenericResponse` (`codigo: 0` y `data`).
+
+**CURP y RFC calculados, no oficiales.** No hay acceso a un servicio oficial de validación:
+
+- RENAPO solo ofrece la consulta web en gob.mx/curp; sus servicios web son para instituciones públicas autorizadas.
+- El SAT no publica una API abierta de validación de RFC.
+- Existen intermediarios comerciales con contrato y API key, que no están integrados.
+
+Por eso la respuesta indica `"validadaOficialmente": false`. La posición 17 de la CURP usa el valor por defecto: `0` antes de 2000 y `A` desde 2000.
+
+**Código postal (SEPOMEX).** La fuente elegida es el archivo oficial `CPdescarga.txt` del Catálogo Nacional de Códigos Postales de Correos de México (texto separado por `|`, ISO-8859-1). Correos de México no ofrece una API oficial de consulta, y los servicios de terceros tienen restricciones de uso o de licencia. Para cargarlo:
+
+1. Descarga el catálogo completo en formato TXT desde el sitio de Correos de México (Consulta de Códigos Postales, opción de descarga).
+2. Define `SEPOMEX_ARCHIVO` (o `sepomex.archivo`) con la ruta del archivo y arranca el backend. Si la tabla `codigos_postales` está vacía, se importa al iniciar. Las columnas se localizan por su encabezado (`d_codigo`, `d_asenta`, `d_tipo_asenta`, `D_mnpio`, `d_estado`, `d_ciudad`, `d_zona`, `c_estado`, `c_mnpio`, `id_asenta_cpcons`).
+3. Para actualizarlo, vacía la tabla y repite el paso 2.
+
+SEPOMEX no publica "localidad" por separado: el frontend propone la ciudad y el usuario puede ajustarla.
+
 ## 5. Autenticación
 
 ### 5.1 Registrar usuario para un cliente
@@ -151,6 +260,7 @@ Marca el cliente como inactivo, guarda la fecha de baja y desactiva sus cuentas.
 
 - `username`: entre 4 y 50 caracteres, único.
 - `password`: entre 6 y 100 caracteres. Se guarda cifrada con BCrypt.
+- Es el flujo anterior. El frontend ya no lo usa: emplea `POST /api/v1/registro`.
 - Responde `404` si el cliente no existe, `409` si el username ya está en uso y `400` si el cliente ya tiene un usuario.
 - El `username` ya no se usa para iniciar sesión. Queda como identificador interno único.
 
@@ -243,10 +353,66 @@ Cuerpo de `solicitar-2fa`:
 
 El pago usa los mismos campos más `codigo2FA`, el código que llegó al correo.
 
+**Códigos de respuesta de `sendTx.do`:**
+
+| Código GestoPago | Estado | Efecto |
+|---|---|---|
+| `0` / `00` | `APLICADO` | Se descuenta el saldo |
+| `82` o sin respuesta | `PENDIENTE_CONFIRMACION` | No se descuenta; se concilia con `/confirmar/{upc}` |
+| `01` (operación no válida) y cualquier otro | `RECHAZADO` | No se descuenta; se devuelve un comprobante de pago no válido |
+
+> El código `01` es rechazo (confirmado por negocio). Falta confirmar con la documentación de GestoPago cuál es el código de éxito; hoy se aceptan `0` y `00`.
+
+Respuesta de un pago rechazado (`422`):
+
+```json
+{
+  "codigo": 422,
+  "mensaje": "Operacion no valida",
+  "data": {
+    "estado": "RECHAZADO",
+    "upc": "UPC-DEL-SISTEMA",
+    "codigoProveedor": "01",
+    "mensaje": "Operacion no valida",
+    "fechaOperacion": "2026-11-29T10:30:00",
+    "comprobante": {
+      "tipo": "PAGO_NO_VALIDO",
+      "upc": "UPC-DEL-SISTEMA",
+      "fechaHora": "2026-11-29T10:30:00",
+      "resultado": "RECHAZADO",
+      "codigoProveedor": "01",
+      "mensajeProveedor": "Operacion no valida",
+      "monto": 100.00,
+      "moneda": "MXN",
+      "leyenda": "PAGO NO VÁLIDO: la operación fue rechazada por GestoPago. No se realizó ningún cargo a su cuenta y este comprobante no ampara un pago."
+    }
+  }
+}
+```
+
+- `upc` es siempre el que genera nuestro sistema.
+- `numAutorizacion` solo aparece si GestoPago envió uno real (`-1` o vacío significan que no lo envió). Nunca se genera localmente. El valor original se guarda en `gestopago_transacciones.num_autorizacion`.
+- El código y el texto de GestoPago se guardan en `codigo_respuesta` y `mensaje_respuesta`.
+- El frontend muestra el comprobante en el resultado del pago y en el detalle del historial, con opción de imprimirlo.
+
 Credenciales del servicio externo: usa valores válidos de tu entorno y no los guardes en archivos que compartas.
 
 > **Pendiente de seguridad:** `POST /api/v1/gestopago/sincronizar` es público. Ver el análisis.
 
-## 9. Usuario de prueba
+## 9. Configuración y cambios de esquema
+
+| Propiedad | Variable de entorno | Valor por defecto | Uso |
+|---|---|---|---|
+| `cuenta.saldo-inicial` | `CUENTA_SALDO_INICIAL` | `1000.00` | Regla única del saldo inicial de cada cuenta nueva (MXN) |
+| `sepomex.archivo` | `SEPOMEX_ARCHIVO` | vacío | Ruta del `CPdescarga.txt` oficial que se importa al iniciar |
+
+La migración `V13__registro_integral_clientes.sql` es aditiva e idempotente:
+
+- Crea `catalogo_profesiones`, `catalogo_rangos_salariales` y `codigos_postales`, con sus semillas.
+- Agrega columnas que admiten nulos: `clientes.entidad_nacimiento`, `domicilio.ciudad`, `domicilio.localidad`, `informacion_laboral.profesion_clave`, `informacion_laboral.rango_salarial_clave` y `gestopago_transacciones.num_autorizacion`.
+
+No se agregaron dependencias nuevas ni en el backend ni en el frontend.
+
+## 10. Usuario de prueba
 
 La migración `V10` crea un cliente y un usuario de prueba con saldo de 2,500.00 MXN. Para iniciar sesión usa el correo `hassani.prueba.demo@example.com` y la contraseña que se entregó aparte. La contraseña no está en el repositorio: solo se guarda su hash BCrypt.

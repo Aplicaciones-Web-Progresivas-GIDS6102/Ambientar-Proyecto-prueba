@@ -10,4 +10,5 @@ import java.util.Optional;
 public interface EstadoCivilRepository extends JpaRepository<EstadoCivil, Long> {
     Optional<EstadoCivil> findByDescripcionIgnoreCase(String descripcion);
     boolean existsByDescripcionIgnoreCase(String descripcion);
+    java.util.List<EstadoCivil> findByActivoTrueOrderByIdAsc();
 }

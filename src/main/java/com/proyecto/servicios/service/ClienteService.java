@@ -25,6 +25,12 @@ public interface ClienteService {
     ClienteResponseDTO crearCliente(ClienteRequestDTO dto);
 
     /**
+     * Igual que {@link #crearCliente(ClienteRequestDTO)} pero devuelve la entidad persistida, para que el
+     * registro integral pueda asociarle el usuario dentro de la misma transacción.
+     */
+    com.proyecto.servicios.entity.Cliente crearClienteEntidad(ClienteRequestDTO dto);
+
+    /**
      * Consulta clientes activos combinando los criterios definidos en el filtro.
      * Excluye a los usuarios con baja lógica.
      *

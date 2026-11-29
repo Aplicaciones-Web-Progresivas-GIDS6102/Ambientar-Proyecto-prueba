@@ -9,6 +9,7 @@ import com.proyecto.servicios.entity.gestopago.GestoPagoTransaccion;
 import com.proyecto.servicios.enums.EstadoCuenta;
 import com.proyecto.servicios.enums.EstadoPagoServicio;
 import com.proyecto.servicios.exception.*;
+import com.proyecto.servicios.model.gestopago.ComprobantePagoDTO;
 import com.proyecto.servicios.model.gestopago.PagoServicioRequest;
 import com.proyecto.servicios.model.gestopago.PagoServicioResponse;
 import com.proyecto.servicios.model.gestopago.PagoServicioValidado;
@@ -131,6 +132,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
         if (respuesta.getEstado() == EstadoPagoServicio.APLICADO) {
             descontarSaldo(cuenta, request.getMonto());
         } else {
+            adjuntarComprobanteSiRechazado(respuesta, saldo.getMoneda());
             log.warn("No se realizó descuento de saldo para cuentaId={} debido a estado={}",
                     cuenta.getId(), respuesta.getEstado());
         }
@@ -155,8 +157,33 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                 });
             });
         }
+        adjuntarComprobanteSiRechazado(respuesta, "MXN");
 
         return respuesta;
+    }
+
+    /**
+     * Ante un rechazo de GestoPago (p. ej. código '01', operación no válida) adjunta el comprobante de
+     * PAGO NO VÁLIDO con datos reales únicamente. No altera el estado ni aplica cargos.
+     */
+    static void adjuntarComprobanteSiRechazado(PagoServicioResponse respuesta, String moneda) {
+        if (respuesta == null || respuesta.getEstado() != EstadoPagoServicio.RECHAZADO) {
+            return;
+        }
+        respuesta.setComprobante(ComprobantePagoDTO.builder()
+                .tipo(ComprobantePagoDTO.TIPO_PAGO_NO_VALIDO)
+                .upc(respuesta.getUpc())
+                .fechaHora(respuesta.getFechaOperacion() != null ? respuesta.getFechaOperacion() : java.time.LocalDateTime.now())
+                .numAutorizacion(respuesta.getNumAutorizacion())
+                .resultado(EstadoPagoServicio.RECHAZADO.name())
+                .codigoProveedor(respuesta.getCodigoProveedor())
+                .mensajeProveedor(respuesta.getMensaje())
+                .idServicio(respuesta.getIdServicio())
+                .idProducto(respuesta.getIdProducto())
+                .monto(respuesta.getMonto())
+                .moneda(moneda != null ? moneda : "MXN")
+                .leyenda(ComprobantePagoDTO.LEYENDA_PAGO_NO_VALIDO)
+                .build());
     }
 
     @Override

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -77,7 +78,23 @@ class CuentaServiceImplTest {
     }
 
     @Test
-    @DisplayName("Debe crear automáticamente una cuenta con estatus ACTIVA y saldo inicial en cero")
+    @DisplayName("El saldo inicial es parametrizable (cuenta.saldo-inicial) y rechaza montos negativos")
+    void saldoInicial_Parametrizable() {
+        ReflectionTestUtils.invokeMethod(cuentaService, "setSaldoInicial", new BigDecimal("250.5"));
+        when(cuentaRepository.existsByNumeroCuenta(anyString())).thenReturn(false);
+        when(estatusCuentaRepository.findByNombreIgnoreCase("ACTIVA")).thenReturn(Optional.of(estatusCuentaMock));
+        when(cuentaRepository.save(any(Cuenta.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Cuenta cuenta = cuentaService.crearCuentaParaCliente(clienteMock);
+
+        assertEquals(new BigDecimal("250.50"), cuenta.getSaldo().getSaldoDisponible());
+        assertEquals(new BigDecimal("250.50"), cuenta.getSaldo().getSaldoContable());
+        assertThrows(IllegalArgumentException.class,
+                () -> ReflectionTestUtils.invokeMethod(cuentaService, "setSaldoInicial", new BigDecimal("-1")));
+    }
+
+    @Test
+    @DisplayName("Debe crear automáticamente una cuenta con estatus ACTIVA y saldo inicial de 1000.00 MXN")
     void crearCuentaParaCliente_Exitoso() {
         when(cuentaRepository.existsByNumeroCuenta(anyString())).thenReturn(false);
         when(estatusCuentaRepository.findByNombreIgnoreCase("ACTIVA")).thenReturn(Optional.of(estatusCuentaMock));
@@ -89,8 +106,8 @@ class CuentaServiceImplTest {
         assertEquals(clienteMock, cuentaCreada.getCliente());
         assertEquals("ACTIVA", cuentaCreada.getEstatusCuenta().getNombre());
         assertNotNull(cuentaCreada.getSaldo());
-        assertEquals(0, BigDecimal.ZERO.compareTo(cuentaCreada.getSaldo().getSaldoDisponible()));
-        assertEquals(0, BigDecimal.ZERO.compareTo(cuentaCreada.getSaldo().getSaldoContable()));
+        assertEquals(new BigDecimal("1000.00"), cuentaCreada.getSaldo().getSaldoDisponible());
+        assertEquals(new BigDecimal("1000.00"), cuentaCreada.getSaldo().getSaldoContable());
         assertEquals("MXN", cuentaCreada.getSaldo().getMoneda());
 
         verify(cuentaRepository, times(1)).save(any(Cuenta.class));

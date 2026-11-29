@@ -80,6 +80,9 @@ public class SecurityConfig {
                         // Rutas públicas de Autenticación y Registro Onboarding
                         .requestMatchers("/auth/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/clientes", "/api/v1/clientes").permitAll()
+                        // Registro integral y catalogos publicos del formulario de registro
+                        .requestMatchers(HttpMethod.POST, "/api/v1/registro").permitAll()
+                        .requestMatchers("/api/v1/catalogos/**").permitAll()
                         // Catálogo público de productos GestoPago
                         .requestMatchers(
                                 "/gestopago/productos",

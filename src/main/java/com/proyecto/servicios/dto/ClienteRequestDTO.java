@@ -19,23 +19,29 @@ import java.time.LocalDate;
 @AllArgsConstructor
 public class ClienteRequestDTO {
 
-    @NotBlank(message = "El primer nombre es obligatorio.")
-    @Size(min = 2, max = 50, message = "El nombre debe contener entre 2 y 50 caracteres.")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\\s]+$", message = "El nombre solo debe contener letras y espacios.")
+    /** Letras (incluye acentos, ñ y ü) separadas por un solo espacio, sin espacios al inicio ni al final. */
+    public static final String PATRON_NOMBRE = "^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+( [A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)*$";
+    private static final String MENSAJE_FORMATO_NOMBRE =
+            " solo debe contener letras separadas por un espacio, sin espacios al inicio, al final ni dobles.";
+
+    @NotBlank(message = "El nombre es obligatorio.")
+    @Size(min = 3, max = 62, message = "El nombre debe contener entre 3 y 62 caracteres.")
+    @Pattern(regexp = PATRON_NOMBRE, message = "El nombre" + MENSAJE_FORMATO_NOMBRE)
     private String nombre;
 
-    @Size(max = 50, message = "El segundo nombre no puede exceder 50 caracteres.")
-    @Pattern(regexp = "^(?:$|[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\\s]{2,50})$", message = "El segundo nombre solo debe contener letras y espacios, con entre 2 y 50 caracteres si se proporciona.")
+    @Size(max = 62, message = "El segundo nombre no puede exceder 62 caracteres.")
+    @Pattern(regexp = "^(?:$|(?=.{3,62}$)[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+( [A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)*)$",
+            message = "El segundo nombre solo debe contener letras y espacios simples, con entre 3 y 62 caracteres si se proporciona.")
     private String segundoNombre;
 
     @NotBlank(message = "El apellido paterno es obligatorio.")
-    @Size(min = 2, max = 50, message = "El apellido paterno debe contener entre 2 y 50 caracteres.")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\\s]+$", message = "El apellido paterno solo debe contener letras y espacios.")
+    @Size(min = 3, max = 62, message = "El apellido paterno debe contener entre 3 y 62 caracteres.")
+    @Pattern(regexp = PATRON_NOMBRE, message = "El apellido paterno" + MENSAJE_FORMATO_NOMBRE)
     private String apellidoPaterno;
 
     @NotBlank(message = "El apellido materno es obligatorio.")
-    @Size(min = 2, max = 50, message = "El apellido materno debe contener entre 2 y 50 caracteres.")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\\s]+$", message = "El apellido materno solo debe contener letras y espacios.")
+    @Size(min = 3, max = 62, message = "El apellido materno debe contener entre 3 y 62 caracteres.")
+    @Pattern(regexp = PATRON_NOMBRE, message = "El apellido materno" + MENSAJE_FORMATO_NOMBRE)
     private String apellidoMaterno;
 
     @NotNull(message = "La fecha de nacimiento es obligatoria y debe ser una fecha válida (AAAA-MM-DD).")
@@ -45,7 +51,7 @@ public class ClienteRequestDTO {
 
     @NotBlank(message = "La CURP es obligatoria.")
     @Size(min = 18, max = 18, message = "La CURP debe contener exactamente 18 caracteres.")
-    @Pattern(regexp = "^[A-Z]{4}\\d{6}[HM][A-Z]{5}[A-Z0-9]\\d$", message = "El formato de la CURP es inválido.")
+    @Pattern(regexp = "^[A-Z]{4}\\d{6}[HMX][A-Z]{5}[A-Z0-9]\\d$", message = "El formato de la CURP es inválido.")
     private String curp;
 
     @NotBlank(message = "El RFC es obligatorio.")
@@ -59,6 +65,11 @@ public class ClienteRequestDTO {
     @Pattern(regexp = "^(?i)(M|F|X|HOMBRE|MUJER|MASCULINO|FEMENINO|H)$", message = "El sexo es inválido. Debe ser M, F o X.")
     private String sexo;
 
+    /** Clave RENAPO de la entidad de nacimiento (AS, BC, ..., ZS, NE). Obligatoria en el registro integral. */
+    @Pattern(regexp = "^(?:$|AS|BC|BS|CC|CL|CM|CS|CH|DF|DG|GT|GR|HG|JC|MC|MN|MS|NT|NL|OC|PL|QT|QR|SP|SL|SR|TC|TS|TL|VZ|YN|ZS|NE)$",
+            message = "La entidad de nacimiento no es válida.")
+    private String entidadNacimiento;
+
     private Long nacionalidadId;
 
     @Builder.Default
@@ -69,6 +80,8 @@ public class ClienteRequestDTO {
 
     @NotBlank(message = "El correo electrónico es obligatorio.")
     @Email(message = "El correo electrónico debe ser una dirección válida.")
+    @Pattern(regexp = "^(?:$|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,})$",
+            message = "El correo electrónico debe tener el formato usuario@dominio.ext.")
     @Size(max = 100, message = "El correo electrónico no puede exceder 100 caracteres.")
     private String correo;
 

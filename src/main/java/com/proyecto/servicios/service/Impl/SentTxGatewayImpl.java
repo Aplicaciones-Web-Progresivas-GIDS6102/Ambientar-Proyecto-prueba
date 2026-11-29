@@ -35,7 +35,7 @@ import java.util.Optional;
  *   <li>Cifra el payload en AES/CBC/PKCS5Padding con clave e IV configurados.</li>
  *   <li>Obtiene y administra el token Bearer (vigencia de 24 horas, renovado según aplique).</li>
  *   <li>Envía la petición HTTP POST a sendTx.do.</li>
- *   <li>Interpreta la respuesta XML del proveedor: código '01' éxito, '82' timeout.</li>
+ *   <li>Interpreta la respuesta XML del proveedor: '0'/'00' éxito, '82' timeout; '01' y cualquier otro código es rechazo.</li>
  *   <li>Ante timeout (>62s) o respuesta 82, establece PENDIENTE_CONFIRMACION sin duplicar UPC ni reenviar cobros.</li>
  *   <li>Soporta confirmación y conciliación mediante confirmTx.do ('Applied' / 'Not Applied').</li>
  * </ol>
@@ -44,9 +44,15 @@ import java.util.Optional;
 @Slf4j
 public class SentTxGatewayImpl implements SentTxGateway {
 
-    private static final String CODIGO_PROVEEDOR_EXITO = "01";
-    private static final String CODIGO_PROVEEDOR_EXITO_ALT = "0";
+    /**
+     * Códigos funcionales de sendTx.do. El código '01' significa OPERACIÓN NO VÁLIDA / RECHAZADA (confirmado
+     * por el negocio): nunca se trata como éxito. Se consideran exitosos '0' y '00'; '82' es timeout.
+     */
+    static final String CODIGO_PROVEEDOR_RECHAZO_NO_VALIDA = "01";
+    private static final java.util.Set<String> CODIGOS_PROVEEDOR_EXITO = java.util.Set.of("0", "00");
+    private static final String CODIGO_SIMULACION = "0";
     private static final String CODIGO_TIMEOUT = "82";
+    private static final String SIN_AUTORIZACION = "-1";
     private static final DateTimeFormatter HORA_FORMATO = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final GestoPagoSentTxClient sentTxClient;
@@ -111,7 +117,7 @@ public class SentTxGatewayImpl implements SentTxGateway {
 
         if (simulacionExitosa) {
             log.info("ℹ️ [MODO SIMULACIÓN ACTIVO] Simulando respuesta exitosa del proveedor GestoPago para upc={}", upc);
-            actualizarTransaccion(tx, "APLICADO", CODIGO_PROVEEDOR_EXITO, "Transacción aplicada exitosamente (Modo Simulación).");
+            actualizarTransaccion(tx, "APLICADO", CODIGO_SIMULACION, "Transacción aplicada exitosamente (Modo Simulación).");
             return PagoServicioResponse.builder()
                     .estado(EstadoPagoServicio.APLICADO)
                     .upc(upc)
@@ -183,7 +189,7 @@ public class SentTxGatewayImpl implements SentTxGateway {
         log.info("Consultando confirmTx.do para transacción upc={}", upc);
 
         if (simulacionExitosa) {
-            actualizarTransaccion(tx, "APLICADO", CODIGO_PROVEEDOR_EXITO, "Transacción confirmada exitosamente (Modo Simulación).");
+            actualizarTransaccion(tx, "APLICADO", CODIGO_SIMULACION, "Transacción confirmada exitosamente (Modo Simulación).");
             return PagoServicioResponse.builder()
                     .estado(EstadoPagoServicio.APLICADO)
                     .upc(upc)
@@ -289,35 +295,50 @@ public class SentTxGatewayImpl implements SentTxGateway {
         String codigo = xmlResp != null ? xmlResp.obtenerCodigo() : null;
         String mensaje = xmlResp != null ? xmlResp.obtenerTexto() : "Sin descripción";
 
+        // Se conserva tal cual el número de autorización que envía GestoPago (puede ser '-1' = sin autorización).
+        String autorizacionProveedor = xmlResp != null ? xmlResp.getNumAutorizacion() : null;
+        tx.setNumAutorizacion(autorizacionProveedor);
+
         EstadoPagoServicio estado;
-        if (CODIGO_PROVEEDOR_EXITO.equals(codigo) || CODIGO_PROVEEDOR_EXITO_ALT.equals(codigo)) {
-            // Proveedor responde con código '01' -> Pago confirmado exitoso
+        if (codigo != null && CODIGOS_PROVEEDOR_EXITO.contains(codigo.trim())) {
             estado = EstadoPagoServicio.APLICADO;
             actualizarTransaccion(tx, "APLICADO", codigo, mensaje);
-            log.info("Pago confirmado exitosamente por el proveedor. upc={}, auth={}",
-                    upc, xmlResp != null ? xmlResp.getNumAutorizacion() : "");
+            log.info("Pago confirmado exitosamente por el proveedor. upc={}, auth={}", upc, autorizacionProveedor);
         } else if (CODIGO_TIMEOUT.equals(codigo)) {
             // Proveedor responde con código '82' -> Timeout / no registrada
             estado = EstadoPagoServicio.PENDIENTE_CONFIRMACION;
             actualizarTransaccion(tx, "PENDIENTE_CONFIRMACION", codigo, mensaje);
             log.warn("Proveedor reporta timeout (código 82). Transacción pendiente de confirmTx. upc={}", upc);
         } else {
-            // Cualquier otro código del proveedor es rechazo
+            // '01' (operación no válida) y cualquier otro código del proveedor es rechazo: nunca se aplica el cargo.
             estado = EstadoPagoServicio.RECHAZADO;
             actualizarTransaccion(tx, "RECHAZADO", codigo, mensaje);
             log.warn("Pago rechazado por el proveedor. upc={}, codigo={}, mensaje={}", upc, codigo, mensaje);
         }
 
-        String upcFinal = (xmlResp != null && xmlResp.getUpc() != null) ? xmlResp.getUpc() : upc;
-
+        // El folio de la operación es siempre el UPC generado por nuestro sistema (el registrado en BD).
         return PagoServicioResponse.builder()
                 .estado(estado)
-                .upc(upcFinal)
+                .upc(upc)
                 .idServicio(pago.idServicio())
                 .idProducto(pago.idProducto())
                 .monto(pago.monto())
                 .mensaje(mensaje)
+                .codigoProveedor(codigo)
+                .numAutorizacion(autorizacionReal(autorizacionProveedor))
+                .fechaOperacion(LocalDateTime.now())
                 .build();
+    }
+
+    /**
+     * Devuelve el número de autorización solo si GestoPago envió uno real; '-1', vacío o nulo significan "sin autorización".
+     */
+    static String autorizacionReal(String numAutorizacion) {
+        if (numAutorizacion == null) {
+            return null;
+        }
+        String valor = numAutorizacion.trim();
+        return (valor.isEmpty() || SIN_AUTORIZACION.equals(valor)) ? null : valor;
     }
 
     private PagoServicioResponse mapearRespuestaConfirmTx(String respuestaRaw, String upc, GestoPagoTransaccion tx) {
@@ -342,7 +363,8 @@ public class SentTxGatewayImpl implements SentTxGateway {
             nuevoEstado = EstadoPagoServicio.RECHAZADO;
             actualizarTransaccion(tx, "RECHAZADO", codigo != null ? codigo : "Not Applied", texto);
             log.info("Transacción confirmada como RECHAZADA vía confirmTx.do. upc={}", upc);
-        } else if ("Applied".equalsIgnoreCase(estadoProveedor) || texto.contains("Applied") || CODIGO_PROVEEDOR_EXITO.equals(codigo)) {
+        } else if ("Applied".equalsIgnoreCase(estadoProveedor) || texto.contains("Applied")
+                || (codigo != null && CODIGOS_PROVEEDOR_EXITO.contains(codigo.trim()))) {
             nuevoEstado = EstadoPagoServicio.APLICADO;
             actualizarTransaccion(tx, "APLICADO", codigo != null ? codigo : "Applied", texto);
             log.info("Transacción confirmada como APLICADA vía confirmTx.do. upc={}", upc);
@@ -358,6 +380,9 @@ public class SentTxGatewayImpl implements SentTxGateway {
                 .idProducto(tx.getIdProducto())
                 .monto(tx.getMonto())
                 .mensaje(texto)
+                .codigoProveedor(codigo)
+                .numAutorizacion(autorizacionReal(tx.getNumAutorizacion()))
+                .fechaOperacion(LocalDateTime.now())
                 .build();
     }
 
