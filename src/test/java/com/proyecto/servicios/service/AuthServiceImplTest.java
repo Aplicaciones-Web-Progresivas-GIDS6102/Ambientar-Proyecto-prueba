@@ -29,6 +29,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -185,13 +186,13 @@ class AuthServiceImplTest {
         RegisterRequestDTO request = RegisterRequestDTO.builder()
                 .clienteId(1L)
                 .username("nuevousuario")
-                .password("pass123")
+                .password("Mx#9vLq2Tz")
                 .build();
 
         when(usuarioRepository.existsByUsername("nuevousuario")).thenReturn(false);
         when(clienteRepository.findById(1L)).thenReturn(Optional.of(clienteMock));
         when(usuarioRepository.findByClienteId(1L)).thenReturn(Optional.empty());
-        when(passwordEncoder.encode("pass123")).thenReturn("encodedPassword");
+        when(passwordEncoder.encode("Mx#9vLq2Tz")).thenReturn("encodedPassword");
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(i -> {
             Usuario u = i.getArgument(0);
             u.setId(20L);
@@ -205,6 +206,23 @@ class AuthServiceImplTest {
         assertEquals(20L, response.getId());
         assertEquals("nuevousuario", response.getUsername());
         assertEquals(1L, response.getClienteId());
+    }
+
+    @Test
+    @DisplayName("Registro Falla: el backend rechaza una contraseña débil o que contiene el usuario y no la guarda")
+    void register_Falla_ContrasenaDebil() {
+        when(usuarioRepository.existsByUsername("nuevousuario")).thenReturn(false);
+        when(clienteRepository.findById(1L)).thenReturn(Optional.of(clienteMock));
+        when(usuarioRepository.findByClienteId(1L)).thenReturn(Optional.empty());
+
+        for (String debil : new String[]{"pass123", "Password123!", "Nuevousuario#7"}) {
+            RegisterRequestDTO request = RegisterRequestDTO.builder()
+                    .clienteId(1L).username("nuevousuario").password(debil).build();
+            ValidacionNegocioException ex = assertThrows(ValidacionNegocioException.class, () -> authService.register(request));
+            assertTrue(ex.getMessage().startsWith("La contraseña no cumple la política de seguridad"));
+        }
+        verify(passwordEncoder, never()).encode(anyString());
+        verify(usuarioRepository, never()).save(any(Usuario.class));
     }
 
     @Test

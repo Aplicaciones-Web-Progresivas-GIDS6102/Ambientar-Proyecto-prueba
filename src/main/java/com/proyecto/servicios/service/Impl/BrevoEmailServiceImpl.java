@@ -2,6 +2,7 @@ package com.proyecto.servicios.service.Impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.proyecto.servicios.repositorys.gestopago.GestoPagoProductoRepository;
+import com.proyecto.servicios.exception.CorreoNoEnviadoException;
 import com.proyecto.servicios.service.EmailService;
 import com.proyecto.servicios.service.OtpCorreoPlantilla;
 import jakarta.mail.internet.MimeMessage;
@@ -82,11 +83,14 @@ public class BrevoEmailServiceImpl implements EmailService {
         enviar(destinatario, nombreCliente, datos);
     }
 
-    /** Envía el correo de la plantilla por Brevo; si no es posible, por SMTP; si tampoco, simula el envío. */
+    /**
+     * Envía el correo por Brevo (API HTTP) y, si no es posible, por SMTP cuando esté configurado.
+     * Si ningún proveedor confirma el envío lanza {@link CorreoNoEnviadoException}: nunca se simula un envío
+     * exitoso ni se escribe el código en la bitácora.
+     */
     private void enviar(String destinatario, String nombreCliente, OtpCorreoPlantilla.Datos datos) {
         if (destinatario == null || destinatario.isBlank()) {
-            log.warn("No se pudo enviar el código: destinatario no especificado.");
-            return;
+            throw new CorreoNoEnviadoException("La cuenta no tiene un correo registrado para enviar el código.");
         }
 
         String maskedEmail = enmascararCorreo(destinatario);
@@ -94,18 +98,18 @@ public class BrevoEmailServiceImpl implements EmailService {
         String textBody = OtpCorreoPlantilla.texto(datos);
         String htmlBody = OtpCorreoPlantilla.html(datos);
 
-        // 1. Intentar envío vía Brevo REST API si hay API key configurada
-        if (brevoApiKey != null && !brevoApiKey.isBlank() && !brevoApiKey.startsWith("CAMBIAR")) {
+        // 1. Brevo REST API (proveedor principal)
+        if (brevoConfigurado()) {
             try {
-                enviarViaBrevoApi(destinatario, nombreCliente, subject, textBody, htmlBody);
-                log.info("Código de verificación enviado vía Brevo API a: {}", maskedEmail);
+                String messageId = enviarViaBrevoApi(destinatario, nombreCliente, subject, textBody, htmlBody);
+                log.info("Correo de verificación aceptado por Brevo para {} (messageId={})", maskedEmail, messageId);
                 return;
             } catch (Exception e) {
-                log.error("Falla al enviar el código vía Brevo REST API a {}: {}", maskedEmail, e.getMessage());
+                log.error("Brevo no aceptó el correo para {}: {}", maskedEmail, e.getMessage());
             }
         }
 
-        // 2. Intentar envío vía JavaMailSender si está disponible
+        // 2. SMTP (solo si spring.mail.* está configurado)
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
         if (mailSender != null) {
             try {
@@ -116,18 +120,46 @@ public class BrevoEmailServiceImpl implements EmailService {
                 helper.setSubject(subject);
                 helper.setText(textBody, htmlBody);
                 mailSender.send(message);
-                log.info("Código de verificación enviado vía JavaMailSender a: {}", maskedEmail);
+                log.info("Correo de verificación enviado por SMTP a {}", maskedEmail);
                 return;
             } catch (Exception e) {
-                log.warn("No se pudo enviar correo vía JavaMailSender a {}: {}", maskedEmail, e.getMessage());
+                log.error("El servidor SMTP no aceptó el correo para {}: {}", maskedEmail, e.getMessage());
             }
         }
 
-        // 3. Fallback simulado para entorno de desarrollo / pruebas
-        log.info("Envío de correo simulado exitoso (modo prueba/desarrollo) para cliente={}, destino={}",
-                nombreCliente != null ? nombreCliente : "Cliente", maskedEmail);
-        log.info("🔑 [CÓDIGO 2FA PARA PRUEBAS (DEV)]: [{}] (Válido por {} min para {})",
-                datos.codigo(), datos.vigenciaMinutos(), destinatario);
+        // 3. Ningún proveedor confirmó el envío: error real (sin simulación y sin exponer el código)
+        log.error("No se pudo enviar el correo de verificación a {}: ningún proveedor confirmó el envío "
+                + "(Brevo configurado={}, SMTP configurado={}).", maskedEmail, brevoConfigurado(), mailSender != null);
+        throw new CorreoNoEnviadoException(
+                "No pudimos enviar el código a tu correo en este momento. Intenta de nuevo en unos minutos.");
+    }
+
+    private boolean brevoConfigurado() {
+        return brevoApiKey != null && !brevoApiKey.isBlank() && !brevoApiKey.startsWith("CAMBIAR");
+    }
+
+    private static final java.util.Set<String> DOMINIOS_GRATUITOS = java.util.Set.of(
+            "gmail.com", "googlemail.com", "hotmail.com", "outlook.com", "live.com", "yahoo.com", "yahoo.com.mx",
+            "icloud.com", "aol.com", "prodigy.net.mx");
+
+    /**
+     * Revisa la configuración al arrancar. Un remitente con dominio gratuito (p. ej. @gmail.com) no se puede
+     * autenticar (SPF/DKIM/DMARC) en Brevo: Gmail, Yahoo y Microsoft rechazan o mandan a spam esos correos aunque
+     * Brevo responda que los aceptó.
+     */
+    @jakarta.annotation.PostConstruct
+    void revisarConfiguracion() {
+        if (!brevoConfigurado() && mailSenderProvider.getIfAvailable() == null) {
+            log.error("No hay proveedor de correo configurado (BREVO_API_KEY ni spring.mail.*): "
+                    + "los códigos de verificación no se podrán enviar.");
+        }
+        String dominio = fromEmail != null && fromEmail.contains("@")
+                ? fromEmail.substring(fromEmail.indexOf('@') + 1).toLowerCase(java.util.Locale.ROOT) : "";
+        if (DOMINIOS_GRATUITOS.contains(dominio)) {
+            log.warn("El remitente de correo usa el dominio gratuito '{}'. Brevo no puede autenticarlo (DKIM/DMARC) y los "
+                    + "proveedores pueden rechazar o enviar a spam los códigos. Configure BREVO_FROM_EMAIL con un dominio "
+                    + "propio autenticado en Brevo.", dominio);
+        }
     }
 
     /**
@@ -153,8 +185,9 @@ public class BrevoEmailServiceImpl implements EmailService {
         return "Pago de servicio " + idServicio + " · producto " + idProducto;
     }
 
-    private void enviarViaBrevoApi(String destinatario, String nombreCliente, String subject,
-                                   String body, String htmlBody) throws Exception {
+    /** Envía por la API de Brevo y devuelve el messageId que confirma que Brevo aceptó el correo. */
+    private String enviarViaBrevoApi(String destinatario, String nombreCliente, String subject,
+                                     String body, String htmlBody) throws Exception {
         URI uri = URI.create(brevoApiUrl + "/smtp/email");
         HttpURLConnection conn = (HttpURLConnection) uri.toURL().openConnection();
         conn.setRequestMethod("POST");
@@ -180,7 +213,11 @@ public class BrevoEmailServiceImpl implements EmailService {
 
         int statusCode = conn.getResponseCode();
         if (statusCode >= 200 && statusCode < 300) {
-            log.debug("Respuesta exitosa de Brevo API HTTP {}", statusCode);
+            try (java.io.InputStream is = conn.getInputStream()) {
+                String respuesta = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                com.fasterxml.jackson.databind.JsonNode json = objectMapper.readTree(respuesta.isBlank() ? "{}" : respuesta);
+                return json.hasNonNull("messageId") ? json.get("messageId").asText() : "sin-id";
+            }
         } else {
             String errorDetail = "";
             try (java.io.InputStream es = conn.getErrorStream()) {

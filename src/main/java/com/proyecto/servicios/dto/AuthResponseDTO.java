@@ -46,5 +46,10 @@ public class AuthResponseDTO {
     private String metodoSugerido;
     /** Correo enmascarado al que se envió (o se enviará) el código. */
     private String correoEnmascarado;
+    /**
+     * Solo cuando el inicio de sesión envía el código por correo: {@code true} si el proveedor confirmó el envío,
+     * {@code false} si falló (el cliente debe mostrar el error y ofrecer «Reenviar código»).
+     */
+    private Boolean correoEnviado;
     private String mensaje;
 }

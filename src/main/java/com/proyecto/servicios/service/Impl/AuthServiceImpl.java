@@ -19,6 +19,10 @@ import com.proyecto.servicios.service.TotpUsuarioService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import com.proyecto.servicios.security.PoliticaContrasena;
+
+import java.util.Arrays;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -123,6 +127,12 @@ public class AuthServiceImpl implements AuthService {
         }
         if (cliente.getId() != null && usuarioRepository.findByClienteId(cliente.getId()).isPresent()) {
             throw new ValidacionNegocioException("El cliente ya posee un usuario registrado.");
+        }
+        // Autoridad final de la política de contraseñas (aplica a /auth/register y al registro integral)
+        List<String> faltantes = PoliticaContrasena.incumplimientos(password,
+                Arrays.asList(username, cliente.getCorreo(), cliente.getNombre(), cliente.getApellidoPaterno()));
+        if (!faltantes.isEmpty()) {
+            throw new ValidacionNegocioException(PoliticaContrasena.mensaje(faltantes));
         }
 
         Usuario usuario = Usuario.builder()

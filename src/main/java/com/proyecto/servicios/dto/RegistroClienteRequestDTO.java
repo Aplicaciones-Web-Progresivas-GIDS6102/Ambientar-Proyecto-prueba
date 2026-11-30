@@ -1,5 +1,6 @@
 package com.proyecto.servicios.dto;
 
+import com.proyecto.servicios.security.ContrasenaSegura;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -40,7 +41,8 @@ public class RegistroClienteRequestDTO {
         private String username;
 
         @NotBlank(message = "La contraseña es obligatoria.")
-        @Size(min = 6, max = 100, message = "La contraseña debe tener al menos 6 caracteres.")
+        @Size(max = 100, message = "La contraseña no debe superar 100 caracteres.")
+        @ContrasenaSegura
         private String password;
 
         @NotBlank(message = "La confirmación de la contraseña es obligatoria.")

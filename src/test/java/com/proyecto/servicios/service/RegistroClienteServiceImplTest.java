@@ -85,7 +85,7 @@ class RegistroClienteServiceImplTest {
         cuenta.setSaldo(Saldo.builder().cuenta(cuenta).saldoDisponible(new BigDecimal("1000.00")).saldoContable(new BigDecimal("1000.00")).build());
         guardado.getCuentas().add(cuenta);
         when(clienteService.crearClienteEntidad(any())).thenReturn(guardado);
-        when(authService.crearUsuarioParaCliente(eq(guardado), eq("juanp"), eq("secreto1")))
+        when(authService.crearUsuarioParaCliente(eq(guardado), eq("juanp"), eq("Mx#9vLq2Tz")))
                 .thenReturn(UsuarioResponseDTO.builder().id(9L).clienteId(7L).username("juanp").activo(true).build());
     }
 
@@ -99,7 +99,7 @@ class RegistroClienteServiceImplTest {
     @Test
     @DisplayName("Alta completa en un solo envío: cliente, cuenta, saldo inicial y usuario")
     void registroCompleto() {
-        RegistroClienteResponseDTO r = service.registrar(request("secreto1", "secreto1"));
+        RegistroClienteResponseDTO r = service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz"));
 
         assertThat(r.getClienteId()).isEqualTo(7L);
         assertThat(r.getUsuarioId()).isEqualTo(9L);
@@ -117,14 +117,14 @@ class RegistroClienteServiceImplTest {
 
         InOrder orden = inOrder(clienteService, authService);
         orden.verify(clienteService).crearClienteEntidad(cliente);
-        orden.verify(authService).crearUsuarioParaCliente(any(), eq("juanp"), eq("secreto1"));
+        orden.verify(authService).crearUsuarioParaCliente(any(), eq("juanp"), eq("Mx#9vLq2Tz"));
     }
 
     @Test
     @DisplayName("Sin catálogo SEPOMEX cargado se acepta el domicilio capturado manualmente")
     void sinCatalogoSepomex() {
         when(catalogoService.catalogoCodigosPostalesCargado()).thenReturn(false);
-        service.registrar(request("secreto1", "secreto1"));
+        service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz"));
         verify(catalogoService, never()).consultarCodigoPostal(anyString());
         verify(clienteService).crearClienteEntidad(any());
     }
@@ -132,7 +132,7 @@ class RegistroClienteServiceImplTest {
     @Test
     @DisplayName("Confirmación de contraseña distinta: no se crea nada")
     void passwordNoCoincide() {
-        assertThatThrownBy(() -> service.registrar(request("secreto1", "secreto2")))
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tw")))
                 .isInstanceOf(ValidacionNegocioException.class)
                 .hasMessageContaining("confirmación");
         verifyNoInteractions(clienteService, authService);
@@ -142,7 +142,7 @@ class RegistroClienteServiceImplTest {
     @DisplayName("Username duplicado: 409 antes de crear el cliente")
     void usernameDuplicado() {
         when(usuarioRepository.existsByUsername("juanp")).thenReturn(true);
-        assertThatThrownBy(() -> service.registrar(request("secreto1", "secreto1"))).isInstanceOf(UsuarioYaExisteException.class);
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz"))).isInstanceOf(UsuarioYaExisteException.class);
         verifyNoInteractions(clienteService, authService);
     }
 
@@ -150,7 +150,7 @@ class RegistroClienteServiceImplTest {
     @DisplayName("CURP que no corresponde a los datos personales es rechazada")
     void curpIncoherente() {
         cliente.setNombre("Pedro");
-        assertThatThrownBy(() -> service.registrar(request("secreto1", "secreto1")))
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz")))
                 .isInstanceOf(ValidacionNegocioException.class)
                 .hasMessageContaining("CURP no corresponde");
         verifyNoInteractions(clienteService, authService);
@@ -160,7 +160,7 @@ class RegistroClienteServiceImplTest {
     @DisplayName("Ingreso mensual fuera del rango salarial seleccionado")
     void ingresoFueraDeRango() {
         cliente.getInformacionLaboral().setIngresoMensual(new BigDecimal("25000.00"));
-        assertThatThrownBy(() -> service.registrar(request("secreto1", "secreto1")))
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz")))
                 .hasMessageContaining("no corresponde al rango salarial");
         verifyNoInteractions(clienteService);
     }
@@ -169,12 +169,12 @@ class RegistroClienteServiceImplTest {
     @DisplayName("Colonia, estado o municipio que no pertenecen al CP")
     void domicilioIncoherente() {
         cliente.getDomicilio().setColonia("Narvarte");
-        assertThatThrownBy(() -> service.registrar(request("secreto1", "secreto1")))
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz")))
                 .hasMessageContaining("colonia seleccionada no pertenece");
 
         cliente.getDomicilio().setColonia("Del Valle Centro");
         cliente.getDomicilio().setMunicipio("Coyoacán");
-        assertThatThrownBy(() -> service.registrar(request("secreto1", "secreto1")))
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz")))
                 .hasMessageContaining("no corresponden al código postal");
         verifyNoInteractions(clienteService);
     }
@@ -183,7 +183,7 @@ class RegistroClienteServiceImplTest {
     @DisplayName("CP inexistente en SEPOMEX")
     void cpInexistente() {
         when(catalogoService.consultarCodigoPostal("03100")).thenThrow(new CodigoPostalNoEncontradoException("no existe"));
-        assertThatThrownBy(() -> service.registrar(request("secreto1", "secreto1"))).isInstanceOf(CodigoPostalNoEncontradoException.class);
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz"))).isInstanceOf(CodigoPostalNoEncontradoException.class);
         verifyNoInteractions(clienteService);
     }
 
@@ -191,20 +191,20 @@ class RegistroClienteServiceImplTest {
     @DisplayName("Datos obligatorios del registro integral: entidad, teléfono, información laboral, domicilio")
     void datosObligatorios() {
         cliente.setEntidadNacimiento(" ");
-        assertThatThrownBy(() -> service.registrar(request("secreto1", "secreto1"))).hasMessageContaining("entidad de nacimiento");
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz"))).hasMessageContaining("entidad de nacimiento");
 
         cliente.setEntidadNacimiento("DF");
         cliente.setTelefonoMovil("");
-        assertThatThrownBy(() -> service.registrar(request("secreto1", "secreto1"))).hasMessageContaining("teléfono móvil");
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz"))).hasMessageContaining("teléfono móvil");
 
         cliente.setTelefonoMovil("5512345678");
         InformacionLaboralDTO laboral = cliente.getInformacionLaboral();
         cliente.setInformacionLaboral(null);
-        assertThatThrownBy(() -> service.registrar(request("secreto1", "secreto1"))).hasMessageContaining("información laboral");
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz"))).hasMessageContaining("información laboral");
 
         cliente.setInformacionLaboral(laboral);
         cliente.setDomicilio(null);
-        assertThatThrownBy(() -> service.registrar(request("secreto1", "secreto1"))).hasMessageContaining("domicilio");
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz"))).hasMessageContaining("domicilio");
 
         assertThatThrownBy(() -> service.registrar(RegistroClienteRequestDTO.builder().build()))
                 .hasMessageContaining("obligatorios");
@@ -215,7 +215,7 @@ class RegistroClienteServiceImplTest {
     @DisplayName("Si falla una parte (p. ej. CURP duplicada al persistir) la excepción se propaga y no se crea el usuario")
     void fallaPersistenciaNoCreaUsuario() {
         when(clienteService.crearClienteEntidad(any())).thenThrow(new CurpDuplicadaException("duplicada"));
-        assertThatThrownBy(() -> service.registrar(request("secreto1", "secreto1"))).isInstanceOf(CurpDuplicadaException.class);
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz"))).isInstanceOf(CurpDuplicadaException.class);
         verifyNoInteractions(authService);
     }
 }

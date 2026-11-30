@@ -23,7 +23,11 @@ import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 
+import com.proyecto.servicios.exception.CorreoNoEnviadoException;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -56,10 +60,10 @@ class BrevoEmailServiceImplTest {
     }
 
     @Test
-    @DisplayName("Envío de correo con destinatario nulo o vacío no hace nada")
+    @DisplayName("Sin destinatario no se envía nada y se informa el error")
     void enviarOtpPago_DestinatarioVacio_NoEnvia() {
-        assertDoesNotThrow(() -> emailService.enviarOtpPago(null, "Juan", "123456", "2284", "14302", new BigDecimal("100.00"), 5));
-        assertDoesNotThrow(() -> emailService.enviarOtpPago("   ", "Juan", "123456", "2284", "14302", new BigDecimal("100.00"), 5));
+        assertThrows(CorreoNoEnviadoException.class, () -> emailService.enviarOtpPago(null, "Juan", "123456", "2284", "14302", new BigDecimal("100.00"), 5));
+        assertThrows(CorreoNoEnviadoException.class, () -> emailService.enviarOtpPago("   ", "Juan", "123456", "2284", "14302", new BigDecimal("100.00"), 5));
         verifyNoInteractions(mailSenderProvider);
     }
 
@@ -80,21 +84,23 @@ class BrevoEmailServiceImplTest {
     }
 
     @Test
-    @DisplayName("Envío con JavaMailSender lanza excepción y recurre a fallback")
+    @DisplayName("Si SMTP falla y no hay otro proveedor, se lanza error (no se simula el envío)")
     void enviarOtpPago_JavaMailSender_Falla() {
         when(mailSenderProvider.getIfAvailable()).thenReturn(mailSender);
         when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
         doThrow(new MailSendException("SMTP error")).when(mailSender).send(any(MimeMessage.class));
 
-        assertDoesNotThrow(() -> emailService.enviarOtpPago("usuario@example.com", "Juan", "123456", "2284", "14302", new BigDecimal("100.00"), 5));
+        assertThrows(CorreoNoEnviadoException.class, () -> emailService.enviarOtpPago("usuario@example.com", "Juan", "123456", "2284", "14302", new BigDecimal("100.00"), 5));
     }
 
     @Test
-    @DisplayName("Envío fallback simulado cuando JavaMailSender no está disponible")
-    void enviarOtpPago_FallbackSimulado() {
+    @DisplayName("Sin proveedor configurado se lanza error en lugar de simular el envío")
+    void enviarOtpPago_SinProveedor_LanzaError() {
         when(mailSenderProvider.getIfAvailable()).thenReturn(null);
 
-        assertDoesNotThrow(() -> emailService.enviarOtpPago("ab@example.com", null, "123456", "2284", "14302", new BigDecimal("100.00"), 5));
+        CorreoNoEnviadoException ex = assertThrows(CorreoNoEnviadoException.class, () -> emailService.enviarOtpPago("ab@example.com", null, "123456", "2284", "14302", new BigDecimal("100.00"), 5));
+        assertTrue(ex.getMessage().contains("No pudimos enviar el código"));
+        assertFalse(ex.getMessage().contains("123456"));
     }
 
     @Test
@@ -102,7 +108,7 @@ class BrevoEmailServiceImplTest {
     void enviarOtpPago_EnmascararCorreoInvalido() {
         when(mailSenderProvider.getIfAvailable()).thenReturn(null);
 
-        assertDoesNotThrow(() -> emailService.enviarOtpPago("correo-sin-arroba", "Cliente", "123456", "2284", "14302", new BigDecimal("100.00"), 5));
+        assertThrows(CorreoNoEnviadoException.class, () -> emailService.enviarOtpPago("correo-sin-arroba", "Cliente", "123456", "2284", "14302", new BigDecimal("100.00"), 5));
     }
 
     @Test
@@ -126,7 +132,7 @@ class BrevoEmailServiceImplTest {
     }
 
     @Test
-    @DisplayName("Envío vía Brevo API con error HTTP 400 y detalle de error")
+    @DisplayName("Brevo responde HTTP 400 y no hay SMTP: se lanza error")
     void enviarOtpPago_BrevoApi_ErrorConDetalle() throws IOException {
         mockHttpServer = HttpServer.create(new InetSocketAddress(0), 0);
         mockPort = mockHttpServer.getAddress().getPort();
@@ -142,7 +148,8 @@ class BrevoEmailServiceImplTest {
         ReflectionTestUtils.setField(emailService, "brevoApiKey", "xkeysib-test-simulado");
         ReflectionTestUtils.setField(emailService, "brevoApiUrl", "http://localhost:" + mockPort);
 
-        assertDoesNotThrow(() -> emailService.enviarOtpPago("cliente@example.com", null, "654321", "2284", "14302", new BigDecimal("250.00"), 5));
+        when(mailSenderProvider.getIfAvailable()).thenReturn(null);
+        assertThrows(CorreoNoEnviadoException.class, () -> emailService.enviarOtpPago("cliente@example.com", null, "654321", "2284", "14302", new BigDecimal("250.00"), 5));
     }
 
     @Test
@@ -151,6 +158,37 @@ class BrevoEmailServiceImplTest {
         ReflectionTestUtils.setField(emailService, "brevoApiKey", "CAMBIAR_POR_API_KEY_REAL");
         when(mailSenderProvider.getIfAvailable()).thenReturn(null);
 
-        assertDoesNotThrow(() -> emailService.enviarOtpPago("cliente@test.com", "Cliente", "123456", "2284", "14302", new BigDecimal("100.00"), 5));
+        assertThrows(CorreoNoEnviadoException.class, () -> emailService.enviarOtpPago("cliente@test.com", "Cliente", "123456", "2284", "14302", new BigDecimal("100.00"), 5));
+    }
+
+    @Test
+    @DisplayName("Brevo rechaza pero SMTP confirma: el correo sale por SMTP")
+    void enviarOtpPago_BrevoFalla_SmtpRespaldo() throws IOException {
+        mockHttpServer = HttpServer.create(new InetSocketAddress(0), 0);
+        mockPort = mockHttpServer.getAddress().getPort();
+        mockHttpServer.createContext("/smtp/email", exchange -> {
+            exchange.sendResponseHeaders(500, -1);
+            exchange.close();
+        });
+        mockHttpServer.start();
+        ReflectionTestUtils.setField(emailService, "brevoApiKey", "xkeysib-test-simulado");
+        ReflectionTestUtils.setField(emailService, "brevoApiUrl", "http://localhost:" + mockPort);
+        when(mailSenderProvider.getIfAvailable()).thenReturn(mailSender);
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+
+        assertDoesNotThrow(() -> emailService.enviarCodigoSeguridad("cliente@example.com", "Ana", "111222",
+                "Inicio de sesión", "Acceso", 5, 5));
+        verify(mailSender).send(any(MimeMessage.class));
+    }
+
+    @Test
+    @DisplayName("Revisión de arranque: sin proveedor y remitente con dominio gratuito no truena")
+    void revisarConfiguracion_AdvierteProblemas() {
+        when(mailSenderProvider.getIfAvailable()).thenReturn(null);
+        ReflectionTestUtils.setField(emailService, "fromEmail", "remitente@gmail.com");
+        assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(emailService, "revisarConfiguracion"));
+        ReflectionTestUtils.setField(emailService, "brevoApiKey", "xkeysib-test");
+        ReflectionTestUtils.setField(emailService, "fromEmail", "sin-arroba");
+        assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(emailService, "revisarConfiguracion"));
     }
 }

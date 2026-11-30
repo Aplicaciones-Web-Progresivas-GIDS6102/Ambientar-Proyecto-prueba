@@ -1,6 +1,7 @@
 package com.proyecto.servicios.service;
 
 import com.proyecto.servicios.entity.gestopago.OtpVerification;
+import com.proyecto.servicios.exception.CorreoNoEnviadoException;
 import com.proyecto.servicios.exception.OtpExpiradoException;
 import com.proyecto.servicios.exception.OtpIntentosAgotadosException;
 import com.proyecto.servicios.exception.SegundoFactorInvalidoException;
@@ -74,6 +75,20 @@ class SegundoFactorServiceImplTest {
         assertThat(guardado.getAttempts()).isZero();
 
         verify(emailService).enviarOtpPago(eq(CORREO), eq("Carlos"), anyString(), eq(SERVICIO), eq(PRODUCTO), eq(MONTO), eq(5));
+    }
+
+    @Test
+    void solicitarOtp_CorreoNoEnviado_InvalidaOtpYPropagaError() {
+        when(otpRepository.findAllByClienteIdAndConsumedFalse(CLIENTE_ID)).thenReturn(List.of());
+        doThrow(new CorreoNoEnviadoException("No pudimos enviar el código"))
+                .when(emailService).enviarOtpPago(anyString(), any(), anyString(), anyString(), anyString(), any(), anyInt());
+
+        assertThatThrownBy(() -> segundoFactorService.solicitarOtp(CLIENTE_ID, CORREO, "Carlos", CUENTA_ID, SERVICIO, PRODUCTO, MONTO))
+                .isInstanceOf(CorreoNoEnviadoException.class);
+
+        ArgumentCaptor<OtpVerification> captor = ArgumentCaptor.forClass(OtpVerification.class);
+        verify(otpRepository, atLeastOnce()).save(captor.capture());
+        assertThat(captor.getValue().isConsumed()).isTrue();
     }
 
     @Test

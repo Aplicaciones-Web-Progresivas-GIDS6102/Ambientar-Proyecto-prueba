@@ -6,6 +6,7 @@ import com.proyecto.servicios.dto.TotpConfiguracionResponseDTO;
 import com.proyecto.servicios.entity.CodigoDosFactores;
 import com.proyecto.servicios.entity.CodigoDosFactores.Proposito;
 import com.proyecto.servicios.entity.Usuario;
+import com.proyecto.servicios.exception.CorreoNoEnviadoException;
 import com.proyecto.servicios.exception.CredencialesInvalidasException;
 import com.proyecto.servicios.exception.SegundoFactorInvalidoException;
 import com.proyecto.servicios.exception.UsuarioNoEncontradoException;
@@ -103,19 +104,28 @@ public class DosFactoresServiceImpl implements DosFactoresService {
 
         String sugerido = metodos.contains(METODO_TOTP) ? METODO_TOTP : METODO_EMAIL;
         String mensaje;
+        Boolean correoEnviado = null;
         if (METODO_EMAIL.equals(sugerido)) {
             try {
                 generarYEnviar(usuario, Proposito.LOGIN);
+                correoEnviado = true;
                 mensaje = "Te enviamos un código de verificación a " + correo + ".";
             } catch (ValidacionNegocioException e) {
                 // Límite de reenvío: el inicio de sesión sigue pendiente con el código enviado antes.
+                correoEnviado = true;
                 mensaje = e.getMessage() + " Revisa el último código que te enviamos a " + correo + ".";
+            } catch (CorreoNoEnviadoException e) {
+                correoEnviado = false;
+                // El inicio de sesión sigue pendiente; el usuario puede pedir otro código con "Reenviar código".
+                mensaje = e.getMessage() + " Usa «Reenviar código».";
             }
         } else {
             mensaje = "Escribe el código de 6 dígitos de Google Authenticator.";
         }
-        return pendiente(usuario, ETAPA_VERIFICACION, AuthResponseDTO.SEGUNDO_FACTOR_REQUERIDO,
+        AuthResponseDTO respuesta = pendiente(usuario, ETAPA_VERIFICACION, AuthResponseDTO.SEGUNDO_FACTOR_REQUERIDO,
                 metodos, sugerido, correo, mensaje);
+        respuesta.setCorreoEnviado(correoEnviado);
+        return respuesta;
     }
 
     @Override
@@ -352,7 +362,7 @@ public class DosFactoresServiceImpl implements DosFactoresService {
         }
 
         String codigo = String.valueOf(100000 + secureRandom.nextInt(900000));
-        codigoRepository.save(CodigoDosFactores.builder()
+        CodigoDosFactores registro = codigoRepository.save(CodigoDosFactores.builder()
                 .usuarioId(usuario.getId())
                 .codigoHash(passwordEncoder.encode(codigo))
                 .proposito(proposito)
@@ -367,9 +377,16 @@ public class DosFactoresServiceImpl implements DosFactoresService {
                 ? OtpCorreoPlantilla.ACCION_INICIO_SESION : OtpCorreoPlantilla.ACCION_ACTIVAR_CORREO;
         String descripcion = proposito == Proposito.LOGIN
                 ? "Inicio de sesión en tu cuenta" : "Activación de la verificación en dos pasos";
-        emailService.enviarCodigoSeguridad(correo, nombre, codigo, accion, descripcion,
-                vigenciaCodigoMinutos, MAX_INTENTOS_CODIGO);
-        log.info("Código 2FA por correo ({}) generado para usuario {}", proposito, usuario.getUsername());
+        try {
+            emailService.enviarCodigoSeguridad(correo, nombre, codigo, accion, descripcion,
+                    vigenciaCodigoMinutos, MAX_INTENTOS_CODIGO);
+        } catch (RuntimeException e) {
+            // El código nunca llegó: se elimina para que no cuente en la espera de reenvío ni quede vigente.
+            codigoRepository.delete(registro);
+            throw e instanceof CorreoNoEnviadoException ? e
+                    : new CorreoNoEnviadoException("No pudimos enviar el código a tu correo. Intenta de nuevo en unos minutos.");
+        }
+        log.info("Código 2FA por correo ({}) enviado para usuario {}", proposito, usuario.getUsername());
     }
 
     /**

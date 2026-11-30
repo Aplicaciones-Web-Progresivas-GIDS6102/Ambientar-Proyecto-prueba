@@ -50,6 +50,12 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.NOT_FOUND, 404, ex.getMessage());
     }
 
+    @ExceptionHandler(CorreoNoEnviadoException.class)
+    public ResponseEntity<GenericResponse> handleCorreoNoEnviado(CorreoNoEnviadoException ex) {
+        log.error("Correo no enviado: {}", ex.getMessage());
+        return buildResponse(HttpStatus.SERVICE_UNAVAILABLE, 503, ex.getMessage());
+    }
+
     @ExceptionHandler(CodigoPostalNoEncontradoException.class)
     public ResponseEntity<GenericResponse> handleCodigoPostalNoEncontrado(CodigoPostalNoEncontradoException ex) {
         log.warn("Codigo postal no encontrado: {}", ex.getMessage());

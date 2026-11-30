@@ -7,6 +7,7 @@ import com.proyecto.servicios.entity.Cliente;
 import com.proyecto.servicios.entity.CodigoDosFactores;
 import com.proyecto.servicios.entity.CodigoDosFactores.Proposito;
 import com.proyecto.servicios.entity.Usuario;
+import com.proyecto.servicios.exception.CorreoNoEnviadoException;
 import com.proyecto.servicios.exception.CredencialesInvalidasException;
 import com.proyecto.servicios.exception.SegundoFactorInvalidoException;
 import com.proyecto.servicios.exception.ValidacionNegocioException;
@@ -101,6 +102,7 @@ class DosFactoresServiceImplTest {
                         .filter(c -> c.getUsuarioId().equals(inv.getArgument(0))
                                 && c.getFechaCreacion().isAfter(inv.getArgument(1)))
                         .count());
+        doAnswer(inv -> codigos.remove((CodigoDosFactores) inv.getArgument(0))).when(repo).delete(any());
         when(repo.findFirstByUsuarioIdOrderByFechaCreacionDesc(anyLong()))
                 .thenAnswer(inv -> codigos.stream()
                         .filter(c -> c.getUsuarioId().equals(inv.getArgument(0)))
@@ -191,6 +193,7 @@ class DosFactoresServiceImplTest {
         assertThat(r.getEstado()).isEqualTo(AuthResponseDTO.SEGUNDO_FACTOR_REQUERIDO);
         assertThat(r.getMetodos()).containsExactly("EMAIL");
         assertThat(r.getCorreoEnmascarado()).isEqualTo("l***a@example.com");
+        assertThat(r.getCorreoEnviado()).isTrue();
         assertThat(r.getToken()).isNull();
         String codigo = ultimoCodigoEnviado();
         assertThat(codigo).matches("\\d{6}");
@@ -205,6 +208,37 @@ class DosFactoresServiceImplTest {
         // Un solo uso
         assertThatThrownBy(() -> servicio.verificar(req(r.getTokenPendiente(), "EMAIL", codigo)))
                 .isInstanceOf(SegundoFactorInvalidoException.class).hasMessageContaining("No hay un código vigente");
+    }
+
+    @Test
+    @DisplayName("Si el proveedor no confirma el correo: no queda código vigente, se informa el error y se puede reenviar")
+    void correoNoEnviadoSeInformaYPermiteReenviar() {
+        usuario.setCorreo2faHabilitado(true);
+        doThrow(new CorreoNoEnviadoException("No pudimos enviar el código a tu correo en este momento."))
+                .when(emailService).enviarCodigoSeguridad(anyString(), any(), anyString(), anyString(), anyString(),
+                        anyInt(), anyInt());
+
+        AuthResponseDTO r = servicio.iniciar(usuario);
+
+        // El login sigue pendiente (sin token de acceso) y el mensaje no dice que el código se envió
+        assertThat(r.getEstado()).isEqualTo(AuthResponseDTO.SEGUNDO_FACTOR_REQUERIDO);
+        assertThat(r.getToken()).isNull();
+        assertThat(r.getMensaje()).contains("No pudimos enviar el código").contains("Reenviar");
+        assertThat(r.getCorreoEnviado()).isFalse();
+        assertThat(codigos).isEmpty();
+
+        // El reenvío explícito propaga el error (HTTP 503) y tampoco deja código vigente
+        assertThatThrownBy(() -> servicio.enviarCodigoCorreo(r.getTokenPendiente()))
+                .isInstanceOf(CorreoNoEnviadoException.class);
+        assertThat(codigos).isEmpty();
+
+        // Cuando el proveedor vuelve a responder, el reenvío funciona sin esperar (no hubo código previo)
+        doNothing().when(emailService).enviarCodigoSeguridad(anyString(), any(), anyString(), anyString(), anyString(),
+                anyInt(), anyInt());
+        servicio.enviarCodigoCorreo(r.getTokenPendiente());
+        assertThat(codigos).hasSize(1);
+        AuthResponseDTO acceso = servicio.verificar(req(r.getTokenPendiente(), "EMAIL", ultimoCodigoEnviado()));
+        assertThat(acceso.getToken()).isEqualTo("jwt.de.acceso");
     }
 
     @Test

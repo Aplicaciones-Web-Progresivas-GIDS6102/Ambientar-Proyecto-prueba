@@ -101,7 +101,13 @@ public class SegundoFactorServiceImpl implements SegundoFactorService {
         log.info("Código OTP 2FA generado exitosamente para clienteId={}. Vigencia={} minutos.", clienteId, vigenciaMinutos);
 
         // 6. Enviar notificación por correo vía Brevo
-        emailService.enviarOtpPago(correo, nombreCliente, codigoTexto, idServicio, idProducto, monto, vigenciaMinutos);
+        try {
+            emailService.enviarOtpPago(correo, nombreCliente, codigoTexto, idServicio, idProducto, monto, vigenciaMinutos);
+        } catch (RuntimeException e) {
+            otp.setConsumed(true);
+            otpRepository.save(otp);
+            throw e;
+        }
 
         return vigenciaMinutos * 60;
     }

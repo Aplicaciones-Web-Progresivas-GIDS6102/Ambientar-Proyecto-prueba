@@ -5,6 +5,10 @@ import java.math.BigDecimal;
 /**
  * Servicio de envío de notificaciones y códigos de seguridad por correo electrónico.
  */
+/**
+ * Las implementaciones lanzan {@link com.proyecto.servicios.exception.CorreoNoEnviadoException} si el proveedor no
+ * confirma el envío; nunca deben simular un envío exitoso.
+ */
 public interface EmailService {
 
     /**

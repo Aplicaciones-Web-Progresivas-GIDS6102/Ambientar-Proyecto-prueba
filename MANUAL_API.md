@@ -178,8 +178,8 @@ Marca el cliente como inactivo, guarda la fecha de baja y desactiva sus cuentas.
   },
   "credenciales": {
     "username": "juanp",
-    "password": "ClaveDemo123",
-    "confirmacionPassword": "ClaveDemo123"
+    "password": "Rio-Verde_47k",
+    "confirmacionPassword": "Rio-Verde_47k"
   }
 }
 ```
@@ -188,7 +188,7 @@ Obtén `curp` y `rfc` con `POST /api/v1/catalogos/claves-identidad` (sección 4.
 
 Reglas adicionales (además de las de la sección 4.1):
 
-- `credenciales.username`: 4 a 50 caracteres (letras, números, `.`, `_`, `-`), único. `password`: mínimo 6. `confirmacionPassword` debe coincidir.
+- `credenciales.username`: 4 a 50 caracteres (letras, números, `.`, `_`, `-`), único. `password`: debe cumplir la política de contraseñas (sección 5.5). `confirmacionPassword` debe coincidir.
 - `entidadNacimiento` y `telefonoMovil` son obligatorios.
 - La CURP debe coincidir en sus 16 primeras posiciones con la calculada a partir de nombre, apellidos, fecha, sexo y entidad, y su dígito verificador debe ser correcto. El RFC debe coincidir en sus 10 primeras posiciones y tener un dígito verificador correcto. La homoclave puede diferir (la asignan RENAPO y el SAT).
 - `profesionClave` y `rangoSalarialClave` deben existir en los catálogos. `ingresoMensual` debe estar dentro del rango elegido. La `ocupacion` se guarda con el nombre del catálogo.
@@ -255,12 +255,12 @@ SEPOMEX no publica "localidad" por separado: el frontend propone la ciudad y el 
 {
   "clienteId": 1,
   "username": "usuario_demo",
-  "password": "ClaveDemo123"
+  "password": "Rio-Verde_47k"
 }
 ```
 
 - `username`: entre 4 y 50 caracteres, único.
-- `password`: entre 6 y 100 caracteres. Se guarda cifrada con BCrypt.
+- `password`: debe cumplir la política de contraseñas (sección 5.5). Se guarda cifrada con BCrypt.
 - Es el flujo anterior. El frontend ya no lo usa: emplea `POST /api/v1/registro`.
 - Responde `404` si el cliente no existe, `409` si el username ya está en uso y `400` si el cliente ya tiene un usuario.
 - El `username` ya no se usa para iniciar sesión. Queda como identificador interno único.
@@ -272,7 +272,7 @@ SEPOMEX no publica "localidad" por separado: el frontend propone la ciudad y el 
 ```json
 {
   "correo": "maria.garcia.demo@example.com",
-  "password": "ClaveDemo123"
+  "password": "Rio-Verde_47k"
 }
 ```
 
@@ -283,7 +283,7 @@ La respuesta `200` tiene un `estado`:
 
 | estado | Significado | Qué trae |
 |---|---|---|
-| `SEGUNDO_FACTOR_REQUERIDO` | Contraseña correcta; el usuario ya tiene un segundo factor | `tokenPendiente`, `metodos` (`TOTP`, `EMAIL`), `metodoSugerido`, `correoEnmascarado`. Si el único método es `EMAIL`, el código ya se envió |
+| `SEGUNDO_FACTOR_REQUERIDO` | Contraseña correcta; el usuario ya tiene un segundo factor | `tokenPendiente`, `metodos` (`TOTP`, `EMAIL`), `metodoSugerido`, `correoEnmascarado`. Si el único método es `EMAIL`, el servidor intenta enviar el código y `correoEnviado` dice si el proveedor lo confirmó (`false` = no se envió; el cliente lo muestra como error y ofrece «Reenviar código») |
 | `CONFIGURACION_2FA_REQUERIDA` | Contraseña correcta; el usuario no tiene ningún segundo factor | `tokenPendiente` y `metodos` disponibles para configurar |
 | `AUTENTICADO` | Ambos factores validados | `token`, `tokenType`, `username`, `clienteId`, `expiresInSeconds` |
 
@@ -309,7 +309,7 @@ Todas son públicas, reciben el `tokenPendiente` en el cuerpo y responden `401` 
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
-| POST | `/auth/2fa/correo/enviar` | `{tokenPendiente}` | Envía (o reenvía) el código al correo. Espera de 30 s entre envíos y máximo 5 cada 15 min |
+| POST | `/auth/2fa/correo/enviar` | `{tokenPendiente}` | Envía (o reenvía) el código al correo. Espera de 30 s entre envíos y máximo 5 cada 15 min. `503` si el proveedor de correo no confirmó el envío |
 | POST | `/auth/2fa/verificar` | `{tokenPendiente, metodo: "TOTP"\|"EMAIL", codigo}` | `AUTENTICADO` con el `token`. Solo en estado `SEGUNDO_FACTOR_REQUERIDO` |
 | POST | `/auth/2fa/totp/configurar` | `{tokenPendiente}` | QR (`qrBase64`) y clave de Google Authenticator. Solo en estado `CONFIGURACION_2FA_REQUERIDA` |
 | POST | `/auth/2fa/activar` | `{tokenPendiente, metodo, codigo, codigoCorreo?}` | Activa el primer método y responde `AUTENTICADO`. Con `metodo=EMAIL`, `codigo` es el código del correo. Con `metodo=TOTP`, `codigo` es el de la app y además se exige `codigoCorreo` |
@@ -320,6 +320,20 @@ Reglas:
 - Los códigos de Google Authenticator no se pueden reutilizar dentro de su ventana de 30 s, y el secreto se guarda cifrado con AES.
 - Mensajes de error (`401`): código incorrecto con los intentos restantes, código expirado, intentos agotados y "No hay un código vigente".
 - Para activar Google Authenticator antes del primer acceso también se exige el código del correo. Así, quien solo conoce la contraseña no puede vincular su propio autenticador.
+- El envío nunca se simula. Si Brevo (o el SMTP de respaldo, si está configurado) no acepta el correo, el código se elimina, la respuesta es `503` con un mensaje claro y no se aplica la espera de reenvío. El código nunca se escribe en la bitácora; solo se registra el `messageId` que devuelve Brevo.
+- Lo mismo aplica al OTP de pagos (`/api/v1/gestopago/pagos/solicitar-2fa`): si el correo no sale, el OTP queda invalidado y se responde `503`.
+
+### 5.5 Política de contraseñas
+
+El backend es la autoridad final (`PoliticaContrasena`, anotación `@ContrasenaSegura` y validación en la creación del usuario). La web y la app móvil muestran las mismas reglas en tiempo real, con una barra de fortaleza (Débil / Media / Fuerte), la lista de requisitos y un botón de ojo para mostrar u ocultar la contraseña.
+
+- Entre 8 y 100 caracteres (se recomiendan 12 o más).
+- Al menos una mayúscula, una minúscula, un número y un carácter especial.
+- Sin espacios al inicio ni al final.
+- No puede ser común ni predecible. Por ejemplo, se rechazan `Password123!`, `P@ssw0rd123`, `Qwerty123$`, `Contraseña1!` y `12345678Aa!`.
+- No puede contener el nombre de usuario, el nombre, el primer apellido ni la parte local del correo.
+
+Si no se cumple, la respuesta es `400` y el mensaje lista los requisitos que faltan. Al iniciar sesión no se aplica la política, para que las cuentas que ya existen sigan entrando.
 
 ### 5.4 Gestión con la sesión iniciada
 
@@ -449,6 +463,11 @@ Credenciales del servicio externo: usa valores válidos de tu entorno y no los g
 |---|---|---|---|
 | `cuenta.saldo-inicial` | `CUENTA_SALDO_INICIAL` | `1000.00` | Regla única del saldo inicial de cada cuenta nueva (MXN) |
 | `sepomex.archivo` | `SEPOMEX_ARCHIVO` | vacío | Ruta del `CPdescarga.txt` oficial que se importa al iniciar |
+| `brevo.api.key` | `BREVO_API_KEY` | vacío | Clave de la API de Brevo. Sin ella (y sin SMTP) los códigos no se pueden enviar y se responde `503` |
+| `brevo.from.email` | `BREVO_FROM_EMAIL` | — | Remitente. Debe ser de un **dominio propio autenticado en Brevo** (SPF/DKIM/DMARC). Con un remitente `@gmail.com`, `@hotmail.com`, etc., Gmail, Yahoo y Microsoft rechazan los correos o los mandan a spam aunque Brevo responda que los aceptó; al arrancar se registra una advertencia |
+| `brevo.from.name` | `BREVO_FROM_NAME` | `Banco GestoPago` | Nombre visible del remitente |
+| `brevo.otp.validity-minutes` | `BREVO_OTP_VALIDITY_MINUTES` | `5` | Vigencia de los códigos enviados por correo |
+| `spring.mail.*` | `SPRING_MAIL_HOST`, etc. | sin configurar | SMTP de respaldo opcional. Railway bloquea el SMTP saliente en algunos planes |
 
 La migración `V13__registro_integral_clientes.sql` es aditiva e idempotente:
 
