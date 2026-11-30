@@ -139,6 +139,7 @@ public class ValidacionServicioGestoPagoServiceImpl implements ValidacionServici
                 .resultado(Boolean.TRUE.equals(tx.getValidacionValida())
                         ? ValidacionServicioDTO.RESULTADO_VALIDADO : ValidacionServicioDTO.RESULTADO_NO_VALIDADO)
                 .validacionCompletada(tx.getValidacionCompletada())
+                .valido(tx.getValidacionValida())
                 .mensajeProveedor(tx.getValidacionMensaje())
                 .fechaConsulta(tx.getValidacionFecha())
                 .leyenda(ValidacionServicioDTO.LEYENDA)

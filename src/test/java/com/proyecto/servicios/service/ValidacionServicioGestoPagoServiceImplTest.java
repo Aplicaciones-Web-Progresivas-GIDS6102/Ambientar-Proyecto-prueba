@@ -20,6 +20,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -110,6 +111,12 @@ class ValidacionServicioGestoPagoServiceImplTest {
         ValidacionServicioDTO v = r.getValidacionServicio();
         assertThat(v.getCodigoRespuesta()).isEqualTo("05");
         assertThat(v.getResultado()).isEqualTo("No validado");
+        assertThat(v.getValido()).isFalse();
+        assertThat(v.getMensajeProveedor()).isEqualTo("Origen Valido");
+        // Se serializa como isValid y message proviene de la respuesta guardada
+        String json = assertDoesNotThrow(() -> new com.fasterxml.jackson.databind.ObjectMapper()
+                .findAndRegisterModules().writeValueAsString(v));
+        assertThat(json).contains("\"isValid\":false").contains("\"mensajeProveedor\":\"Origen Valido\"");
         assertThat(v.getLeyenda()).startsWith("La respuesta del servicio Gesto Pago fue recibida y procesada.");
         assertThat(r.getComprobante().getValidacionServicio()).isEqualTo(v);
         // UPC y fecha originales; la autorización -1 no se presenta como autorización

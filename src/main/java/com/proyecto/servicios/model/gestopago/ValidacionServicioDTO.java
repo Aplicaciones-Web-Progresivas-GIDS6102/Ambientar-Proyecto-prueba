@@ -28,7 +28,10 @@ public class ValidacionServicioDTO {
     /** "Validado" si isValid=true; "No validado" en cualquier otro caso. */
     private String resultado;
     private Boolean validacionCompletada;
-    /** Mensaje de GestoPago (p. ej. "Origen Valido"). */
+    /** Valor isValid tal como lo respondió GestoPago (false cuando la IP no está autorizada; no es un error del pago). */
+    @com.fasterxml.jackson.annotation.JsonProperty("isValid")
+    private Boolean valido;
+    /** Mensaje de GestoPago, campo message (p. ej. "Origen Valido"). */
     private String mensajeProveedor;
     private LocalDateTime fechaConsulta;
     private String leyenda;
