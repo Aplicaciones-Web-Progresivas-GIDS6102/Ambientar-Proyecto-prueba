@@ -73,6 +73,27 @@ public class PagoServicioServiceImpl implements PagoServicioService {
         this.sentTxGatewayProvider = sentTxGatewayProvider;
     }
 
+    /** Opcional: vincula la validación de origen de GestoPago a la transacción para el comprobante. */
+    private com.proyecto.servicios.service.ValidacionServicioGestoPagoService validacionServicio;
+
+    @Autowired(required = false)
+    public void setValidacionServicio(com.proyecto.servicios.service.ValidacionServicioGestoPagoService validacionServicio) {
+        this.validacionServicio = validacionServicio;
+    }
+
+    /** Agrega la validación del servicio y la fecha original de la operación; nunca interrumpe el pago. */
+    private void adjuntarValidacion(PagoServicioResponse respuesta) {
+        if (validacionServicio == null) {
+            return;
+        }
+        try {
+            validacionServicio.adjuntar(respuesta);
+        } catch (Exception e) {
+            log.warn("No se pudo adjuntar la validación del servicio al comprobante (upc={}): {}",
+                    respuesta != null ? respuesta.getUpc() : null, e.getMessage());
+        }
+    }
+
     /**
      * Constructor sobrecargado para compatibilidad con suites de pruebas unitarias existentes.
      */
@@ -136,6 +157,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
             log.warn("No se realizó descuento de saldo para cuentaId={} debido a estado={}",
                     cuenta.getId(), respuesta.getEstado());
         }
+        adjuntarValidacion(respuesta);
 
         return respuesta;
     }
@@ -162,6 +184,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                         .orElse(null)
                 : null;
         adjuntarComprobanteSiRechazado(respuesta, "MXN", productoConciliado);
+        adjuntarValidacion(respuesta);
 
         return respuesta;
     }

@@ -121,12 +121,24 @@ class RegistroClienteServiceImplTest {
     }
 
     @Test
-    @DisplayName("Sin catálogo SEPOMEX cargado se acepta el domicilio capturado manualmente")
+    @DisplayName("Sin catálogo SEPOMEX: el estado y el municipio se validan con el catálogo de municipios")
     void sinCatalogoSepomex() {
         when(catalogoService.catalogoCodigosPostalesCargado()).thenReturn(false);
         service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz"));
         verify(catalogoService, never()).consultarCodigoPostal(anyString());
+        verify(catalogoService).validarEstadoMunicipio(anyString(), anyString());
         verify(clienteService).crearClienteEntidad(any());
+    }
+
+    @Test
+    @DisplayName("Sin catálogo SEPOMEX: un municipio de otro estado se rechaza y no se crea nada")
+    void sinCatalogoSepomexMunicipioDeOtroEstado() {
+        when(catalogoService.catalogoCodigosPostalesCargado()).thenReturn(false);
+        doThrow(new ValidacionNegocioException("El municipio seleccionado no pertenece al estado de Ciudad de México."))
+                .when(catalogoService).validarEstadoMunicipio(anyString(), anyString());
+        assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz")))
+                .isInstanceOf(ValidacionNegocioException.class).hasMessageContaining("no pertenece");
+        verify(clienteService, never()).crearClienteEntidad(any());
     }
 
     @Test

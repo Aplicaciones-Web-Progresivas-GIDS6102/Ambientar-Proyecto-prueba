@@ -31,4 +31,6 @@ public class PagoServicioResponse {
     private java.time.LocalDateTime fechaOperacion;
     /** Presente solo cuando la operación fue rechazada: comprobante de pago no válido. */
     private ComprobantePagoDTO comprobante;
+    /** Validación de origen de GestoPago asociada a la operación (código y resultado reales del proveedor). */
+    private ValidacionServicioDTO validacionServicio;
 }

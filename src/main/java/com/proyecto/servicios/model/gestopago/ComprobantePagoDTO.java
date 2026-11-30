@@ -40,4 +40,6 @@ public class ComprobantePagoDTO {
     private BigDecimal monto;
     private String moneda;
     private String leyenda;
+    /** Información de validación del servicio (código de respuesta y resultado de GestoPago). */
+    private ValidacionServicioDTO validacionServicio;
 }

@@ -68,6 +68,14 @@ public class GestoPagoProductoServiceImpl implements GestoPagoProductoService {
         this.redisTemplate = redisTemplate;
     }
 
+    /** Opcional: guarda la validación de origen que devuelve getProductList.do (código 05, isValid, etc.). */
+    private com.proyecto.servicios.service.ValidacionServicioGestoPagoService validacionServicio;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setValidacionServicio(com.proyecto.servicios.service.ValidacionServicioGestoPagoService validacionServicio) {
+        this.validacionServicio = validacionServicio;
+    }
+
     /**
      * Consulta los productos. Primero revisa Redis Caché; si no está en caché, sincroniza.
      */
@@ -111,6 +119,8 @@ public class GestoPagoProductoServiceImpl implements GestoPagoProductoService {
                 log.warn("El proveedor GestoPago devolvió una respuesta nula. Recurriendo a respaldo en BD.");
                 return recuperarDesdeBaseDeDatosOffline("Proveedor devolvió respuesta nula.");
             }
+
+            registrarValidacion(xmlResponse);
 
             // 1. Mapear productos del XML
             List<ProductoDto> dtoList = mapearProductosDto(xmlResponse);
@@ -166,6 +176,18 @@ public class GestoPagoProductoServiceImpl implements GestoPagoProductoService {
         } catch (Exception e) {
             log.error("Excepción inesperada en la sincronización: {}. Recurriendo a respaldo de BD...", e.getMessage(), e);
             return recuperarDesdeBaseDeDatosOffline("Falla inesperada en la sincronización.");
+        }
+    }
+
+    /** Guarda la validación de origen sin afectar la sincronización si algo falla. */
+    private void registrarValidacion(GestoPagoProductXmlResponse xmlResponse) {
+        if (validacionServicio == null) {
+            return;
+        }
+        try {
+            validacionServicio.registrar(xmlResponse);
+        } catch (Exception e) {
+            log.warn("No se pudo registrar la validación de GestoPago: {}", e.getMessage());
         }
     }
 

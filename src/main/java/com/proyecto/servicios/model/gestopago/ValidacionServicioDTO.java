@@ -1,0 +1,35 @@
+package com.proyecto.servicios.model.gestopago;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+/**
+ * Información de validación del servicio para el comprobante: el código y el resultado que respondió GestoPago
+ * (getProductList.do) al realizar la operación. Es la validación de origen, no el resultado del pago.
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public class ValidacionServicioDTO {
+    public static final String RESULTADO_VALIDADO = "Validado";
+    public static final String RESULTADO_NO_VALIDADO = "No validado";
+    public static final String LEYENDA = "La respuesta del servicio Gesto Pago fue recibida y procesada. "
+            + "El resultado de validación corresponde a la respuesta proporcionada por el proveedor.";
+
+    /** CODIGO del proveedor (p. ej. "05"). */
+    private String codigoRespuesta;
+    /** "Validado" si isValid=true; "No validado" en cualquier otro caso. */
+    private String resultado;
+    private Boolean validacionCompletada;
+    /** Mensaje de GestoPago (p. ej. "Origen Valido"). */
+    private String mensajeProveedor;
+    private LocalDateTime fechaConsulta;
+    private String leyenda;
+}

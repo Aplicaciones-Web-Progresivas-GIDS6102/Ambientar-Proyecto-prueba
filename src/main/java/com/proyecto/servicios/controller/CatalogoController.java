@@ -2,6 +2,7 @@ package com.proyecto.servicios.controller;
 
 import com.proyecto.servicios.dto.ClavesIdentidadRequestDTO;
 import com.proyecto.servicios.dto.catalogo.CodigoPostalConsultaRequestDTO;
+import com.proyecto.servicios.dto.catalogo.MunicipiosConsultaRequestDTO;
 import com.proyecto.servicios.model.GenericResponse;
 import com.proyecto.servicios.service.CatalogoService;
 import com.proyecto.servicios.service.ClaveIdentidadService;
@@ -41,6 +42,13 @@ public class CatalogoController {
     @GetMapping(value = "/entidades-federativas", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<GenericResponse> entidadesFederativas() {
         return ok("Entidades federativas (claves RENAPO).", catalogoService.listarEntidadesFederativas());
+    }
+
+    @Operation(summary = "Municipios de una entidad",
+            description = "Municipios o alcaldías de la entidad federativa (claveEntidad RENAPO de dos letras), catálogo del INEGI. Alternativa cuando el código postal no se puede consultar.")
+    @PostMapping(value = "/municipios/consulta", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<GenericResponse> municipios(@Valid @RequestBody MunicipiosConsultaRequestDTO request) {
+        return ok("Municipios de la entidad (INEGI).", catalogoService.listarMunicipios(request.getClaveEntidad()));
     }
 
     @Operation(summary = "Estados civiles", description = "Catálogo de estados civiles registrado en la base de datos.")

@@ -33,6 +33,7 @@ class CatalogoServiceImplTest {
     @Mock private RangoSalarialRepository rangoSalarialRepository;
     @Mock private CodigoPostalRepository codigoPostalRepository;
     @Mock private com.proyecto.servicios.repositorys.EstadoCivilRepository estadoCivilRepository;
+    @Mock private com.proyecto.servicios.repositorys.catalogo.CatalogoMunicipioRepository municipioRepository;
 
     @InjectMocks private CatalogoServiceImpl service;
 
@@ -141,5 +142,47 @@ class CatalogoServiceImplTest {
         assertThat(cerrado.contiene(new BigDecimal("20000.01"))).isFalse();
         assertThat(cerrado.contiene(null)).isFalse();
         assertThat(abierto.contiene(new BigDecimal("1000000"))).isTrue();
+    }
+
+    private static com.proyecto.servicios.entity.catalogo.CatalogoMunicipio municipio(String ent, String clave, String nombre) {
+        return com.proyecto.servicios.entity.catalogo.CatalogoMunicipio.builder()
+                .claveEntidad(ent).claveInegi(clave).nombre(nombre).build();
+    }
+
+    @Test
+    @DisplayName("Municipios: solo los de la entidad elegida, con clave INEGI; entidad inválida o extranjero se rechaza")
+    void listarMunicipios() {
+        when(municipioRepository.findByClaveEntidadOrderByNombreAsc("DF")).thenReturn(List.of(
+                municipio("DF", "09014", "Benito Juárez"), municipio("DF", "09003", "Coyoacán")));
+
+        var lista = service.listarMunicipios("df");
+
+        assertThat(lista).extracting("nombre").containsExactly("Benito Juárez", "Coyoacán");
+        assertThat(lista).extracting("clave").containsExactly("09014", "09003");
+        verify(municipioRepository).findByClaveEntidadOrderByNombreAsc("DF");
+        assertThatThrownBy(() -> service.listarMunicipios("NE")).isInstanceOf(ValidacionNegocioException.class);
+        assertThatThrownBy(() -> service.listarMunicipios("XX")).isInstanceOf(ValidacionNegocioException.class);
+        assertThatThrownBy(() -> service.listarMunicipios(null)).isInstanceOf(ValidacionNegocioException.class);
+    }
+
+    @Test
+    @DisplayName("Estado y municipio: acepta la relación correcta (sin importar acentos) y rechaza municipios de otro estado")
+    void validarEstadoMunicipio() {
+        when(municipioRepository.existsByClaveEntidad("DF")).thenReturn(true);
+        when(municipioRepository.findByClaveEntidadOrderByNombreAsc("DF")).thenReturn(List.of(
+                municipio("DF", "09014", "Benito Juárez"), municipio("DF", "09003", "Coyoacán")));
+
+        service.validarEstadoMunicipio("Ciudad de México", "Benito Juárez");
+        service.validarEstadoMunicipio("ciudad de mexico", " benito  juarez ");
+        assertThatThrownBy(() -> service.validarEstadoMunicipio("Ciudad de México", "Guadalajara"))
+                .isInstanceOf(ValidacionNegocioException.class).hasMessageContaining("no pertenece al estado de Ciudad de México");
+        assertThatThrownBy(() -> service.validarEstadoMunicipio("Narnia", "Benito Juárez"))
+                .isInstanceOf(ValidacionNegocioException.class).hasMessageContaining("catálogo de entidades");
+        assertThatThrownBy(() -> service.validarEstadoMunicipio(null, "Benito Juárez"))
+                .isInstanceOf(ValidacionNegocioException.class);
+
+        // Sin catálogo de municipios para la entidad se acepta lo capturado
+        when(municipioRepository.existsByClaveEntidad("JC")).thenReturn(false);
+        service.validarEstadoMunicipio("Jalisco", "Cualquiera");
     }
 }

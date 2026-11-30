@@ -67,6 +67,22 @@ public class GestoPagoTransaccion {
     @Column(name = "mensaje_respuesta", columnDefinition = "TEXT")
     private String mensajeRespuesta;
 
+    /** Validación de origen de GestoPago (getProductList.do) vigente al realizar la operación. */
+    @Column(name = "validacion_codigo", length = 10)
+    private String validacionCodigo;
+
+    @Column(name = "validacion_valida")
+    private Boolean validacionValida;
+
+    @Column(name = "validacion_completada")
+    private Boolean validacionCompletada;
+
+    @Column(name = "validacion_mensaje", length = 255)
+    private String validacionMensaje;
+
+    @Column(name = "validacion_fecha")
+    private LocalDateTime validacionFecha;
+
     @Column(name = "fecha_creacion", nullable = false, updatable = false)
     private LocalDateTime fechaCreacion;
 

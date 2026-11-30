@@ -1,0 +1,164 @@
+package com.proyecto.servicios.service;
+
+import com.proyecto.servicios.entity.gestopago.GestoPagoTransaccion;
+import com.proyecto.servicios.entity.gestopago.GestoPagoValidacionServicio;
+import com.proyecto.servicios.enums.EstadoPagoServicio;
+import com.proyecto.servicios.model.gestopago.ComprobantePagoDTO;
+import com.proyecto.servicios.model.gestopago.GestoPagoProductXmlResponse;
+import com.proyecto.servicios.model.gestopago.GestoPagoProductXmlResponse.MensajeXml;
+import com.proyecto.servicios.model.gestopago.PagoServicioResponse;
+import com.proyecto.servicios.model.gestopago.ValidacionServicioDTO;
+import com.proyecto.servicios.repositorys.gestopago.GestoPagoTransaccionRepository;
+import com.proyecto.servicios.repositorys.gestopago.GestoPagoValidacionServicioRepository;
+import com.proyecto.servicios.service.Impl.ValidacionServicioGestoPagoServiceImpl;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class ValidacionServicioGestoPagoServiceImplTest {
+
+    /** Forma real del TEXTO de getProductList.do (IPs acortadas). */
+    private static final String TEXTO_REAL = "{NUM_AUTORIZACION=-1, validationCompleted=false, codigoDispositivo=GPS83-TPV-17, "
+            + "IP=52.9.155.108, isValid=false, validIPS=(83): , (83) [163.192.134.186],[44.205.98.58], 3.143.40.3, "
+            + "message=Origen Valido, idDistribuidor=83}";
+
+    private GestoPagoValidacionServicioRepository validacionRepository;
+    private GestoPagoTransaccionRepository transaccionRepository;
+    private ValidacionServicioGestoPagoServiceImpl servicio;
+
+    @BeforeEach
+    void setUp() {
+        validacionRepository = mock(GestoPagoValidacionServicioRepository.class);
+        transaccionRepository = mock(GestoPagoTransaccionRepository.class);
+        when(validacionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        servicio = new ValidacionServicioGestoPagoServiceImpl(validacionRepository, transaccionRepository);
+    }
+
+    private static GestoPagoProductXmlResponse respuesta(String codigo, String texto) {
+        GestoPagoProductXmlResponse r = new GestoPagoProductXmlResponse();
+        r.setMensaje(new MensajeXml(codigo, texto));
+        return r;
+    }
+
+    @Test
+    @DisplayName("Extrae CODIGO 05, isValid=false, validationCompleted=false, message y NUM_AUTORIZACION de la respuesta real, sin IPs")
+    void extraeRespuestaReal() {
+        GestoPagoValidacionServicio v = servicio.registrar(respuesta("05", TEXTO_REAL));
+
+        assertThat(v.getCodigoRespuesta()).isEqualTo("05");
+        assertThat(v.getValido()).isFalse();
+        assertThat(v.getValidacionCompletada()).isFalse();
+        assertThat(v.getMensaje()).isEqualTo("Origen Valido");
+        assertThat(v.getNumAutorizacion()).isEqualTo("-1");
+        assertThat(v.getIdDistribuidor()).isEqualTo("83");
+        assertThat(v.getFechaConsulta()).isNotNull();
+        // Ningún dato interno se guarda
+        assertThat(String.valueOf(v.getMensaje()) + v.getNumAutorizacion() + v.getIdDistribuidor())
+                .doesNotContain("52.9.155.108").doesNotContain("GPS83");
+        verify(validacionRepository).save(any());
+    }
+
+    @Test
+    @DisplayName("Los valores salen de la respuesta, no son fijos (isValid=true → Validado)")
+    void valoresDinamicos() {
+        GestoPagoValidacionServicio v = servicio.registrar(respuesta("01", "{validationCompleted=true, isValid=true, message=Ok}"));
+        assertThat(v.getCodigoRespuesta()).isEqualTo("01");
+        assertThat(v.getValido()).isTrue();
+        assertThat(v.getValidacionCompletada()).isTrue();
+        assertThat(v.getNumAutorizacion()).isNull();
+
+        GestoPagoProductXmlResponse conNodo = respuesta("05", "{isValid=false}");
+        conNodo.getMensaje().setNumAutorizacion(" -1 ");
+        assertThat(servicio.registrar(conNodo).getNumAutorizacion()).isEqualTo("-1");
+    }
+
+    @Test
+    @DisplayName("Sin datos de validación no se guarda nada")
+    void sinDatos() {
+        assertThat(servicio.registrar(null)).isNull();
+        assertThat(servicio.registrar(new GestoPagoProductXmlResponse())).isNull();
+        assertThat(servicio.registrar(respuesta(null, "Operacion realizada"))).isNull();
+        verify(validacionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Vincula la última validación a la transacción y usa el UPC y la fecha de la operación original")
+    void adjuntaALaTransaccion() {
+        LocalDateTime original = LocalDateTime.of(2026, 11, 30, 10, 15, 30);
+        GestoPagoTransaccion tx = GestoPagoTransaccion.builder().upc("UPC-123").estado("RECHAZADO").codigoRespuesta("01")
+                .fechaCreacion(original).build();
+        when(transaccionRepository.findByUpc("UPC-123")).thenReturn(Optional.of(tx));
+        when(validacionRepository.findFirstByOrderByFechaConsultaDescIdDesc()).thenReturn(Optional.of(
+                GestoPagoValidacionServicio.builder().codigoRespuesta("05").valido(false).validacionCompletada(false)
+                        .mensaje("Origen Valido").numAutorizacion("-1").fechaConsulta(original.minusMinutes(2)).build()));
+
+        PagoServicioResponse r = PagoServicioResponse.builder().estado(EstadoPagoServicio.RECHAZADO).upc("UPC-123")
+                .codigoProveedor("01").numAutorizacion(null).fechaOperacion(original.plusSeconds(5))
+                .comprobante(ComprobantePagoDTO.builder().upc("UPC-123").fechaHora(original.plusSeconds(5)).build())
+                .build();
+
+        servicio.adjuntar(r);
+
+        ValidacionServicioDTO v = r.getValidacionServicio();
+        assertThat(v.getCodigoRespuesta()).isEqualTo("05");
+        assertThat(v.getResultado()).isEqualTo("No validado");
+        assertThat(v.getLeyenda()).startsWith("La respuesta del servicio Gesto Pago fue recibida y procesada.");
+        assertThat(r.getComprobante().getValidacionServicio()).isEqualTo(v);
+        // UPC y fecha originales; la autorización -1 no se presenta como autorización
+        assertThat(r.getUpc()).isEqualTo("UPC-123");
+        assertThat(r.getFechaOperacion()).isEqualTo(original);
+        assertThat(r.getComprobante().getFechaHora()).isEqualTo(original);
+        assertThat(r.getNumAutorizacion()).isNull();
+        // El estado del pago no cambia
+        assertThat(r.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
+        assertThat(tx.getEstado()).isEqualTo("RECHAZADO");
+        assertThat(tx.getCodigoRespuesta()).isEqualTo("01");
+
+        ArgumentCaptor<GestoPagoTransaccion> guardada = ArgumentCaptor.forClass(GestoPagoTransaccion.class);
+        verify(transaccionRepository).save(guardada.capture());
+        assertThat(guardada.getValue().getValidacionCodigo()).isEqualTo("05");
+        assertThat(guardada.getValue().getValidacionValida()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Al volver a consultar (conciliación) conserva la validación guardada con la transacción")
+    void conservaValidacionGuardada() {
+        GestoPagoTransaccion tx = GestoPagoTransaccion.builder().upc("UPC-9").validacionCodigo("05").validacionValida(false)
+                .fechaCreacion(LocalDateTime.of(2026, 11, 1, 8, 0)).build();
+        when(transaccionRepository.findByUpc("UPC-9")).thenReturn(Optional.of(tx));
+        PagoServicioResponse r = PagoServicioResponse.builder().upc("UPC-9").build();
+
+        servicio.adjuntar(r);
+
+        assertThat(r.getValidacionServicio().getCodigoRespuesta()).isEqualTo("05");
+        assertThat(r.getFechaOperacion()).isEqualTo(LocalDateTime.of(2026, 11, 1, 8, 0));
+        verify(validacionRepository, never()).findFirstByOrderByFechaConsultaDescIdDesc();
+        verify(transaccionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Sin transacción o sin validaciones registradas no agrega nada")
+    void sinTransaccionNiValidacion() {
+        servicio.adjuntar(null);
+        servicio.adjuntar(PagoServicioResponse.builder().build());
+        when(transaccionRepository.findByUpc("X")).thenReturn(Optional.empty());
+        PagoServicioResponse r = PagoServicioResponse.builder().upc("X").build();
+        servicio.adjuntar(r);
+        assertThat(r.getValidacionServicio()).isNull();
+
+        GestoPagoTransaccion tx = GestoPagoTransaccion.builder().upc("Y").build();
+        when(transaccionRepository.findByUpc("Y")).thenReturn(Optional.of(tx));
+        when(validacionRepository.findFirstByOrderByFechaConsultaDescIdDesc()).thenReturn(Optional.empty());
+        PagoServicioResponse r2 = PagoServicioResponse.builder().upc("Y").build();
+        servicio.adjuntar(r2);
+        assertThat(r2.getValidacionServicio()).isNull();
+    }
+}

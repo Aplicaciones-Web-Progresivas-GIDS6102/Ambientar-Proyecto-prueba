@@ -225,6 +225,7 @@ Errores:
 | GET | `/api/v1/catalogos/entidades-federativas` | Claves RENAPO de entidad de nacimiento |
 | GET | `/api/v1/catalogos/estados-civiles` | Estados civiles activos de la tabla `estado_civil` |
 | POST | `/api/v1/catalogos/codigos-postales/consulta` | Cuerpo `{"codigoPostal":"03100"}`. Devuelve estado, municipio, ciudad y colonias. `404` si el CP no existe; `503` si el catálogo SEPOMEX no está cargado |
+| POST | `/api/v1/catalogos/municipios/consulta` | Cuerpo `{"claveEntidad":"DF"}` (clave RENAPO). Municipios o alcaldías del estado según el INEGI (tabla `catalogo_municipios`, migración `V15`). Se usa cuando el CP no se puede consultar; el código postal se sigue capturando y validando |
 | POST | `/api/v1/catalogos/claves-identidad` | Calcula CURP y RFC. Cuerpo: `nombre`, `segundoNombre`, `apellidoPaterno`, `apellidoMaterno`, `fechaNacimiento`, `sexo`, `entidadNacimiento` |
 
 Todas responden con `GenericResponse` (`codigo: 0` y `data`).
@@ -451,6 +452,7 @@ Respuesta de un pago rechazado (`422`):
 - `numAutorizacion` solo aparece si GestoPago envió uno real (`-1` o vacío significan que no lo envió). Nunca se genera localmente. El valor original se guarda en `gestopago_transacciones.num_autorizacion`.
 - El código y el texto de GestoPago se guardan en `codigo_respuesta` y `mensaje_respuesta`.
 - `producto` y `leyendaProducto` salen del catálogo de GestoPago guardado en la base de datos (`gestopago_productos.legend`). Si el producto no tiene leyenda, el campo no se envía.
+- **Información de validación del servicio.** La respuesta y el comprobante incluyen `validacionServicio` (`codigoRespuesta`, `resultado` = `Validado`/`No validado`, `validacionCompletada`, `mensajeProveedor`, `leyenda`). Los valores se extraen de la respuesta real de `getProductList.do` (`MENSAJE/CODIGO` y `isValid`, `validationCompleted`, `message` del `TEXTO`), se guardan en `gestopago_validaciones_servicio` y se copian a la transacción (migración `V16`). No se guardan IPs, dispositivo ni tokens. Es la validación de origen: no cambia el estado del pago, y el `NUM_AUTORIZACION = -1` no se presenta como autorización. `fechaOperacion` es la fecha original de la transacción.
 - El frontend muestra el comprobante en el resultado del pago y en el detalle del historial, y permite descargarlo como ticket en PDF (jsPDF) o imprimirlo.
 
 Credenciales del servicio externo: usa valores válidos de tu entorno y no los guardes en archivos que compartas.

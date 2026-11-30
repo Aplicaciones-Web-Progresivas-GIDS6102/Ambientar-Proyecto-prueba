@@ -116,7 +116,10 @@ public class RegistroClienteServiceImpl implements RegistroClienteService {
             throw new ValidacionNegocioException("Los datos del domicilio son obligatorios.");
         }
         if (!catalogoService.catalogoCodigosPostalesCargado()) {
-            log.warn("Catálogo SEPOMEX no cargado: se acepta el domicilio capturado manualmente (CP {}).", domicilio.getCodigoPostal());
+            // Sin catálogo SEPOMEX: el estado y el municipio se eligen de los catálogos de entidades y municipios.
+            log.warn("Catálogo SEPOMEX no cargado: se valida estado/municipio con el catálogo de municipios (CP {}).",
+                    domicilio.getCodigoPostal());
+            catalogoService.validarEstadoMunicipio(domicilio.getEstado(), domicilio.getMunicipio());
             return;
         }
         // Lanza CodigoPostalNoEncontradoException si el CP no existe.
