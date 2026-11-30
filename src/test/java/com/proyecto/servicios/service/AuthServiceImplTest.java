@@ -5,17 +5,13 @@ import com.proyecto.servicios.dto.LoginRequestDTO;
 import com.proyecto.servicios.dto.RegisterRequestDTO;
 import com.proyecto.servicios.dto.UsuarioResponseDTO;
 import com.proyecto.servicios.entity.Cliente;
-import com.proyecto.servicios.entity.Sesion;
 import com.proyecto.servicios.entity.Usuario;
 import com.proyecto.servicios.exception.ClienteNoEncontradoException;
 import com.proyecto.servicios.exception.CredencialesInvalidasException;
-import com.proyecto.servicios.exception.TotpRequeridoException;
 import com.proyecto.servicios.exception.UsuarioYaExisteException;
 import com.proyecto.servicios.exception.ValidacionNegocioException;
 import com.proyecto.servicios.repositorys.ClienteRepository;
-import com.proyecto.servicios.repositorys.SesionRepository;
 import com.proyecto.servicios.repositorys.UsuarioRepository;
-import com.proyecto.servicios.security.JwtUtil;
 import com.proyecto.servicios.service.Impl.AuthServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,13 +41,13 @@ class AuthServiceImplTest {
     private ClienteRepository clienteRepository;
 
     @Mock
-    private SesionRepository sesionRepository;
+    private DosFactoresService dosFactoresService;
+
+    @Mock
+    private SesionAccesoService sesionAccesoService;
 
     @Mock
     private PasswordEncoder passwordEncoder;
-
-    @Mock
-    private JwtUtil jwtUtil;
 
     @Mock
     private TotpUsuarioService totpUsuarioService;
@@ -84,32 +80,24 @@ class AuthServiceImplTest {
     }
 
     @Test
-    @DisplayName("Login Exitoso: Retorna token JWT y desactiva sesiones previas")
-    void login_Exitoso() {
+    @DisplayName("Contraseña correcta sin segundo factor: NO entrega token de acceso, delega en el 2FA")
+    void login_ContrasenaCorrecta_NoEmiteToken() {
         LoginRequestDTO request = LoginRequestDTO.builder()
                 .correo("juan.perez@example.com")
                 .password("password123")
                 .build();
-
-        Sesion previaActiva = Sesion.builder().id(100L).activa(true).build();
-        Sesion previaInactiva = Sesion.builder().id(101L).activa(false).build();
+        AuthResponseDTO pendiente = AuthResponseDTO.builder()
+                .estado(AuthResponseDTO.CONFIGURACION_2FA_REQUERIDA).tokenPendiente("pre.2fa").build();
 
         when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
         when(passwordEncoder.matches("password123", "encodedPassword123")).thenReturn(true);
-        when(jwtUtil.generateToken("juanperez", 1L)).thenReturn("mock.jwt.token");
-        when(sesionRepository.findByUsuarioId(10L)).thenReturn(List.of(previaActiva, previaInactiva));
+        when(dosFactoresService.iniciar(usuarioMock)).thenReturn(pendiente);
 
         AuthResponseDTO response = authService.login(request);
 
-        assertNotNull(response);
-        assertEquals("mock.jwt.token", response.getToken());
-        assertEquals("Bearer", response.getTokenType());
-        assertEquals("juanperez", response.getUsername());
-        assertEquals(1L, response.getClienteId());
-
-        assertFalse(previaActiva.getActiva());
-        verify(sesionRepository, times(1)).saveAll(any());
-        verify(sesionRepository, times(1)).save(any(Sesion.class));
+        assertSame(pendiente, response);
+        assertNull(response.getToken());
+        verifyNoInteractions(sesionAccesoService);
     }
 
     @Test
@@ -265,16 +253,21 @@ class AuthServiceImplTest {
     }
 
     @Test
-    @DisplayName("Login con TOTP activo y sin código: exige codigoTotp y no emite token")
-    void login_TotpActivo_SinCodigo_Requerido() {
+    @DisplayName("Login con TOTP activo y sin código: queda pendiente del segundo factor, sin token")
+    void login_TotpActivo_SinCodigo_Pendiente() {
         usuarioMock.setTotpHabilitado(true);
         LoginRequestDTO request = LoginRequestDTO.builder()
                 .correo("juan.perez@example.com").password("password123").build();
         when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
         when(passwordEncoder.matches("password123", "encodedPassword123")).thenReturn(true);
+        when(dosFactoresService.iniciar(usuarioMock)).thenReturn(AuthResponseDTO.builder()
+                .estado(AuthResponseDTO.SEGUNDO_FACTOR_REQUERIDO).tokenPendiente("pre.2fa").build());
 
-        assertThrows(TotpRequeridoException.class, () -> authService.login(request));
-        verify(jwtUtil, never()).generateToken(any(), any());
+        AuthResponseDTO response = authService.login(request);
+
+        assertEquals(AuthResponseDTO.SEGUNDO_FACTOR_REQUERIDO, response.getEstado());
+        assertNull(response.getToken());
+        verifyNoInteractions(sesionAccesoService);
         assertEquals(0, usuarioMock.getIntentosFallidos());
     }
 
@@ -290,7 +283,7 @@ class AuthServiceImplTest {
 
         assertThrows(CredencialesInvalidasException.class, () -> authService.login(request));
         assertEquals(1, usuarioMock.getIntentosFallidos());
-        verify(jwtUtil, never()).generateToken(any(), any());
+        verifyNoInteractions(sesionAccesoService);
     }
 
     @Test
@@ -302,25 +295,26 @@ class AuthServiceImplTest {
         when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
         when(passwordEncoder.matches("password123", "encodedPassword123")).thenReturn(true);
         when(totpUsuarioService.validarCodigoLogin(usuarioMock, "123456")).thenReturn(true);
-        when(jwtUtil.generateToken("juanperez", 1L)).thenReturn("mock.jwt.token");
-        when(sesionRepository.findByUsuarioId(10L)).thenReturn(List.of());
+        when(sesionAccesoService.emitir(usuarioMock)).thenReturn(AuthResponseDTO.builder()
+                .estado(AuthResponseDTO.AUTENTICADO).token("mock.jwt.token").build());
 
         AuthResponseDTO response = authService.login(request);
 
         assertEquals("mock.jwt.token", response.getToken());
+        verifyNoInteractions(dosFactoresService);
     }
 
     @Test
-    @DisplayName("Login sin TOTP activo: no consulta Google Authenticator")
-    void login_SinTotp_NoValidaCodigo() {
+    @DisplayName("Login sin TOTP con codigoTotp enviado: lo ignora y exige el segundo factor configurado")
+    void login_SinTotp_IgnoraCodigoYQuedaPendiente() {
         LoginRequestDTO request = LoginRequestDTO.builder()
-                .correo("juan.perez@example.com").password("password123").build();
+                .correo("juan.perez@example.com").password("password123").codigoTotp("123456").build();
         when(usuarioRepository.findByClienteCorreoIgnoreCase("juan.perez@example.com")).thenReturn(Optional.of(usuarioMock));
         when(passwordEncoder.matches("password123", "encodedPassword123")).thenReturn(true);
-        when(jwtUtil.generateToken("juanperez", 1L)).thenReturn("mock.jwt.token");
-        when(sesionRepository.findByUsuarioId(10L)).thenReturn(List.of());
+        when(dosFactoresService.iniciar(usuarioMock)).thenReturn(AuthResponseDTO.builder()
+                .estado(AuthResponseDTO.SEGUNDO_FACTOR_REQUERIDO).build());
 
-        assertNotNull(authService.login(request).getToken());
-        verifyNoInteractions(totpUsuarioService);
+        assertNull(authService.login(request).getToken());
+        verifyNoInteractions(totpUsuarioService, sesionAccesoService);
     }
 }

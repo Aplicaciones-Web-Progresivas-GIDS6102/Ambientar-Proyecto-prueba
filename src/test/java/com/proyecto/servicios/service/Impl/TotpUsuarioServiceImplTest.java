@@ -108,6 +108,7 @@ class TotpUsuarioServiceImplTest {
     @DisplayName("Desactivar con código válido borra el secreto")
     void desactivar() {
         usuario.setTotpHabilitado(true);
+        usuario.setCorreo2faHabilitado(true);
         usuario.setTotpSecret("enc:SECRETO");
         when(totpService.verificarCodigo("SECRETO", "123456", null)).thenReturn(42L);
 
@@ -116,6 +117,32 @@ class TotpUsuarioServiceImplTest {
         assertFalse(usuario.getTotpHabilitado());
         assertNull(usuario.getTotpSecret());
         assertNull(usuario.getTotpUltimoPaso());
+    }
+
+    @Test
+    @DisplayName("No permite desactivar TOTP si es el único segundo factor del usuario")
+    void desactivarUnicoMetodo() {
+        usuario.setTotpHabilitado(true);
+        usuario.setTotpSecret("enc:SECRETO");
+
+        ValidacionNegocioException ex = assertThrows(ValidacionNegocioException.class,
+                () -> servicio.desactivar("juanperez", "123456"));
+        assertTrue(ex.getMessage().contains("al menos un método"));
+        assertTrue(usuario.getTotpHabilitado());
+    }
+
+    @Test
+    @DisplayName("Confirmar la vinculación pendiente activa TOTP solo con un código válido")
+    void confirmarVinculacion() {
+        usuario.setTotpSecret("enc:SECRETO");
+        when(totpService.verificarCodigo("SECRETO", "000000", null)).thenReturn(-1L);
+        assertFalse(servicio.confirmarVinculacion(usuario, "000000"));
+        assertFalse(usuario.getTotpHabilitado());
+
+        when(totpService.verificarCodigo("SECRETO", "123456", null)).thenReturn(7L);
+        assertTrue(servicio.confirmarVinculacion(usuario, "123456"));
+        assertTrue(usuario.getTotpHabilitado());
+        assertFalse(servicio.confirmarVinculacion(usuario, "123456"));
     }
 
     @Test

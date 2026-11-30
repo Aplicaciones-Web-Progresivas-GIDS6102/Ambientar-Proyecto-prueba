@@ -75,6 +75,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String token = parseBearerToken(request);
 
         if (StringUtils.hasText(token) && jwtUtil.validateToken(token)) {
+            // Solo el JWT de acceso (emitido tras validar contraseña Y segundo factor) autentica.
+            // El token temporal del segundo factor (PRE_2FA) y los tokens antiguos sin tipo se rechazan.
+            if (!jwtUtil.esTokenDeAcceso(token)) {
+                log.warn("Intento de acceso con un token que no completó la verificación en dos pasos.");
+                ErrorResponseWriter.escribir(response, HttpStatus.UNAUTHORIZED,
+                        "Debe completar la verificación en dos pasos para acceder.");
+                return;
+            }
             String username = jwtUtil.getUsernameFromToken(token);
 
             // Verificar sesión activa e inactividad en la base de datos

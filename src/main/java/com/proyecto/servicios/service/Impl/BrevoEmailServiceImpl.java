@@ -68,15 +68,28 @@ public class BrevoEmailServiceImpl implements EmailService {
     @Override
     public void enviarOtpPago(String destinatario, String nombreCliente, String codigoOtp,
                                String idServicio, String idProducto, BigDecimal monto, int vigenciaMinutos) {
+        OtpCorreoPlantilla.Datos datos = new OtpCorreoPlantilla.Datos(
+                nombreCliente, codigoOtp, describirOperacion(idServicio, idProducto),
+                monto, vigenciaMinutos, MAX_INTENTOS, fromName);
+        enviar(destinatario, nombreCliente, datos);
+    }
+
+    @Override
+    public void enviarCodigoSeguridad(String destinatario, String nombreCliente, String codigo, String accion,
+                                      String descripcion, int vigenciaMinutos, int maxIntentos) {
+        OtpCorreoPlantilla.Datos datos = new OtpCorreoPlantilla.Datos(
+                nombreCliente, codigo, descripcion, null, vigenciaMinutos, maxIntentos, fromName, accion);
+        enviar(destinatario, nombreCliente, datos);
+    }
+
+    /** Envía el correo de la plantilla por Brevo; si no es posible, por SMTP; si tampoco, simula el envío. */
+    private void enviar(String destinatario, String nombreCliente, OtpCorreoPlantilla.Datos datos) {
         if (destinatario == null || destinatario.isBlank()) {
-            log.warn("No se pudo enviar el OTP: destinatario no especificado.");
+            log.warn("No se pudo enviar el código: destinatario no especificado.");
             return;
         }
 
         String maskedEmail = enmascararCorreo(destinatario);
-        OtpCorreoPlantilla.Datos datos = new OtpCorreoPlantilla.Datos(
-                nombreCliente, codigoOtp, describirOperacion(idServicio, idProducto),
-                monto, vigenciaMinutos, MAX_INTENTOS, fromName);
         String subject = OtpCorreoPlantilla.asunto(datos);
         String textBody = OtpCorreoPlantilla.texto(datos);
         String htmlBody = OtpCorreoPlantilla.html(datos);
@@ -85,10 +98,10 @@ public class BrevoEmailServiceImpl implements EmailService {
         if (brevoApiKey != null && !brevoApiKey.isBlank() && !brevoApiKey.startsWith("CAMBIAR")) {
             try {
                 enviarViaBrevoApi(destinatario, nombreCliente, subject, textBody, htmlBody);
-                log.info("Notificación OTP 2FA enviada exitosamente vía Brevo API al destinatario: {}", maskedEmail);
+                log.info("Código de verificación enviado vía Brevo API a: {}", maskedEmail);
                 return;
             } catch (Exception e) {
-                log.error("Falla al enviar OTP vía Brevo REST API a {}: {}", maskedEmail, e.getMessage());
+                log.error("Falla al enviar el código vía Brevo REST API a {}: {}", maskedEmail, e.getMessage());
             }
         }
 
@@ -103,7 +116,7 @@ public class BrevoEmailServiceImpl implements EmailService {
                 helper.setSubject(subject);
                 helper.setText(textBody, htmlBody);
                 mailSender.send(message);
-                log.info("Notificación OTP 2FA enviada exitosamente vía JavaMailSender a: {}", maskedEmail);
+                log.info("Código de verificación enviado vía JavaMailSender a: {}", maskedEmail);
                 return;
             } catch (Exception e) {
                 log.warn("No se pudo enviar correo vía JavaMailSender a {}: {}", maskedEmail, e.getMessage());
@@ -114,7 +127,7 @@ public class BrevoEmailServiceImpl implements EmailService {
         log.info("Envío de correo simulado exitoso (modo prueba/desarrollo) para cliente={}, destino={}",
                 nombreCliente != null ? nombreCliente : "Cliente", maskedEmail);
         log.info("🔑 [CÓDIGO 2FA PARA PRUEBAS (DEV)]: [{}] (Válido por {} min para {})",
-                codigoOtp, vigenciaMinutos, destinatario);
+                datos.codigo(), datos.vigenciaMinutos(), destinatario);
     }
 
     /**

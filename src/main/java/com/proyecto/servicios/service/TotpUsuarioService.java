@@ -27,4 +27,10 @@ public interface TotpUsuarioService {
      * para que no pueda reutilizarse. No guarda el usuario: lo hace quien llama.
      */
     boolean validarCodigoLogin(Usuario usuario, String codigo);
+
+    /**
+     * Confirma la vinculación pendiente con un código de la app y marca TOTP como activo en la entidad
+     * (el llamador la guarda). Devuelve false si no hay vinculación pendiente o el código no es válido.
+     */
+    boolean confirmarVinculacion(Usuario usuario, String codigo);
 }

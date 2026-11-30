@@ -42,7 +42,7 @@ Cuando falla la validación del cuerpo (`@Valid`), `codigo` es `1` y el mensaje 
 
 1. **POST** `/api/v1/registro` (recomendado, sección 4.4): en un solo envío y una sola transacción crea cliente, domicilio, información laboral, cuenta, saldo inicial (`cuenta.saldo-inicial`, 1,000.00 MXN) y usuario con contraseña BCrypt.
    - Flujo anterior, que se conserva por compatibilidad: **POST** `/api/v1/clientes` y luego **POST** `/auth/register` con el `clienteId`.
-2. **POST** `/auth/login` con el correo y la contraseña: devuelve el `token`.
+2. **POST** `/auth/login` con el correo y la contraseña. **La contraseña sola nunca da acceso**: la respuesta trae un `tokenPendiente` y hay que completar el segundo factor (sección 5.3) para recibir el `token`.
 3. En las rutas protegidas envía `Authorization: Bearer <token>`.
 
 Reglas de sesión:
@@ -50,7 +50,8 @@ Reglas de sesión:
 - El token dura 24 horas (`expiresInSeconds: 86400`).
 - La sesión se cierra tras **5 minutos sin actividad** (`jwt.session-inactivity-minutes`). Cada petición autenticada la renueva.
 - Un nuevo inicio de sesión cierra las sesiones previas del mismo usuario.
-- Cinco contraseñas incorrectas bloquean el usuario. No hay desbloqueo automático.
+- Cinco intentos fallidos bloquean el usuario. Cuentan las contraseñas incorrectas y los códigos de segundo factor incorrectos, y el contador solo se reinicia al completar ambos factores. No hay desbloqueo automático.
+- Los tokens emitidos antes del 2FA obligatorio (sin el claim `tipo=ACCESO`) dejaron de ser válidos: hay que iniciar sesión de nuevo.
 
 ## 4. Clientes
 
@@ -264,7 +265,7 @@ SEPOMEX no publica "localidad" por separado: el frontend propone la ciudad y el 
 - Responde `404` si el cliente no existe, `409` si el username ya está en uso y `400` si el cliente ya tiene un usuario.
 - El `username` ya no se usa para iniciar sesión. Queda como identificador interno único.
 
-### 5.2 Iniciar sesión
+### 5.2 Iniciar sesión (primer factor)
 
 **POST** `/auth/login` · Pública
 
@@ -275,22 +276,62 @@ SEPOMEX no publica "localidad" por separado: el frontend propone la ciudad y el 
 }
 ```
 
-- `correo`: el correo electrónico registrado del cliente. Se compara sin distinguir mayúsculas. Reemplaza al nombre de usuario.
-- Por compatibilidad, la clave `username` se sigue aceptando como alias de `correo`, pero su valor debe ser el correo.
+- `correo`: el correo electrónico registrado del cliente. Se compara sin distinguir mayúsculas. Por compatibilidad se acepta `username` como alias, con el correo como valor.
+- `codigoTotp` (opcional): si el usuario tiene Google Authenticator activo y lo envía válido en la misma petición, se completan ambos factores y se responde `AUTENTICADO`.
 
-Respuesta `200`:
+La respuesta `200` tiene un `estado`:
+
+| estado | Significado | Qué trae |
+|---|---|---|
+| `SEGUNDO_FACTOR_REQUERIDO` | Contraseña correcta; el usuario ya tiene un segundo factor | `tokenPendiente`, `metodos` (`TOTP`, `EMAIL`), `metodoSugerido`, `correoEnmascarado`. Si el único método es `EMAIL`, el código ya se envió |
+| `CONFIGURACION_2FA_REQUERIDA` | Contraseña correcta; el usuario no tiene ningún segundo factor | `tokenPendiente` y `metodos` disponibles para configurar |
+| `AUTENTICADO` | Ambos factores validados | `token`, `tokenType`, `username`, `clienteId`, `expiresInSeconds` |
 
 ```json
 {
-  "token": "eyJhbGciOi...",
-  "tokenType": "Bearer",
-  "username": "usuario_demo",
-  "clienteId": 1,
-  "expiresInSeconds": 86400
+  "estado": "SEGUNDO_FACTOR_REQUERIDO",
+  "tokenPendiente": "eyJhbGciOi...",
+  "tokenPendienteExpiraEnSegundos": 600,
+  "metodos": ["TOTP", "EMAIL"],
+  "metodoSugerido": "TOTP",
+  "correoEnmascarado": "m***o@example.com",
+  "mensaje": "Escribe el código de 6 dígitos de Google Authenticator."
 }
 ```
 
-Errores: `401` si el correo o la contraseña son incorrectos; `400` si la cuenta de usuario está bloqueada o inactiva, o si el cliente asociado no está activo.
+El `tokenPendiente` dura 10 minutos y **no da acceso a ningún endpoint protegido**: el filtro JWT lo rechaza con `401` ("Debe completar la verificación en dos pasos para acceder.").
+
+Errores: `401` si el correo o la contraseña son incorrectos; `400` si la cuenta está bloqueada o inactiva, o si el cliente asociado no está activo.
+
+### 5.3 Segundo factor (obligatorio)
+
+Todas son públicas, reciben el `tokenPendiente` en el cuerpo y responden `401` si ese token expiró o no es válido.
+
+| Método | Ruta | Cuerpo | Respuesta |
+|---|---|---|---|
+| POST | `/auth/2fa/correo/enviar` | `{tokenPendiente}` | Envía (o reenvía) el código al correo. Espera de 30 s entre envíos y máximo 5 cada 15 min |
+| POST | `/auth/2fa/verificar` | `{tokenPendiente, metodo: "TOTP"\|"EMAIL", codigo}` | `AUTENTICADO` con el `token`. Solo en estado `SEGUNDO_FACTOR_REQUERIDO` |
+| POST | `/auth/2fa/totp/configurar` | `{tokenPendiente}` | QR (`qrBase64`) y clave de Google Authenticator. Solo en estado `CONFIGURACION_2FA_REQUERIDA` |
+| POST | `/auth/2fa/activar` | `{tokenPendiente, metodo, codigo, codigoCorreo?}` | Activa el primer método y responde `AUTENTICADO`. Con `metodo=EMAIL`, `codigo` es el código del correo. Con `metodo=TOTP`, `codigo` es el de la app y además se exige `codigoCorreo` |
+
+Reglas:
+
+- Los códigos se validan siempre en el servidor. Los del correo tienen 6 dígitos, son de un solo uso y vencen en 5 minutos (`brevo.otp.validity-minutes`). Solo se guarda su hash BCrypt en `codigos_2fa`. Cada código admite 5 intentos.
+- Los códigos de Google Authenticator no se pueden reutilizar dentro de su ventana de 30 s, y el secreto se guarda cifrado con AES.
+- Mensajes de error (`401`): código incorrecto con los intentos restantes, código expirado, intentos agotados y "No hay un código vigente".
+- Para activar Google Authenticator antes del primer acceso también se exige el código del correo. Así, quien solo conoce la contraseña no puede vincular su propio autenticador.
+
+### 5.4 Gestión con la sesión iniciada
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/v1/usuarios/2fa/estado` | `{totp, correo}`: qué métodos están activos |
+| POST | `/api/v1/usuarios/2fa/correo/enviar` | Envía un código para activar o desactivar la verificación por correo |
+| POST | `/api/v1/usuarios/2fa/correo/activar` | `{codigo}`: activa la verificación por correo |
+| POST | `/api/v1/usuarios/2fa/correo/desactivar` | `{codigo}`: la desactiva, solo si Google Authenticator está activo |
+| * | `/api/v1/usuarios/totp/*` | Google Authenticator (configurar, activar, desactivar, estado). Desactivarlo exige tener activa la verificación por correo |
+
+Siempre debe quedar al menos un método activo.
 
 ## 6. Cuentas bancarias
 

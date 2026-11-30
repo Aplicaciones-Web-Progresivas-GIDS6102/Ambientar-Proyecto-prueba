@@ -96,6 +96,10 @@ public class TotpUsuarioServiceImpl implements TotpUsuarioService {
         if (!Boolean.TRUE.equals(usuario.getTotpHabilitado())) {
             throw new ValidacionNegocioException("Google Authenticator no está activo.");
         }
+        if (!Boolean.TRUE.equals(usuario.getCorreo2faHabilitado())) {
+            throw new ValidacionNegocioException("Debes mantener al menos un método de verificación en dos pasos. "
+                    + "Activa la verificación por correo antes de desactivar Google Authenticator.");
+        }
         if (!aceptarCodigo(usuario, codigo)) {
             throw new SegundoFactorInvalidoException(CODIGO_INVALIDO);
         }
@@ -115,6 +119,19 @@ public class TotpUsuarioServiceImpl implements TotpUsuarioService {
     @Override
     public boolean validarCodigoLogin(Usuario usuario, String codigo) {
         return Boolean.TRUE.equals(usuario.getTotpHabilitado()) && aceptarCodigo(usuario, codigo);
+    }
+
+    @Override
+    public boolean confirmarVinculacion(Usuario usuario, String codigo) {
+        if (Boolean.TRUE.equals(usuario.getTotpHabilitado()) || usuario.getTotpSecret() == null) {
+            return false;
+        }
+        if (!aceptarCodigo(usuario, codigo)) {
+            return false;
+        }
+        usuario.setTotpHabilitado(true);
+        log.info("Google Authenticator activado para usuario: {}", usuario.getUsername());
+        return true;
     }
 
     private boolean aceptarCodigo(Usuario usuario, String codigo) {

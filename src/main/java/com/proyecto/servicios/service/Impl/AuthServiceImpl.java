@@ -5,18 +5,16 @@ import com.proyecto.servicios.dto.LoginRequestDTO;
 import com.proyecto.servicios.dto.RegisterRequestDTO;
 import com.proyecto.servicios.dto.UsuarioResponseDTO;
 import com.proyecto.servicios.entity.Cliente;
-import com.proyecto.servicios.entity.Sesion;
 import com.proyecto.servicios.entity.Usuario;
 import com.proyecto.servicios.exception.ClienteNoEncontradoException;
 import com.proyecto.servicios.exception.CredencialesInvalidasException;
-import com.proyecto.servicios.exception.TotpRequeridoException;
 import com.proyecto.servicios.exception.UsuarioYaExisteException;
 import com.proyecto.servicios.exception.ValidacionNegocioException;
 import com.proyecto.servicios.repositorys.ClienteRepository;
-import com.proyecto.servicios.repositorys.SesionRepository;
 import com.proyecto.servicios.repositorys.UsuarioRepository;
-import com.proyecto.servicios.security.JwtUtil;
 import com.proyecto.servicios.service.AuthService;
+import com.proyecto.servicios.service.DosFactoresService;
+import com.proyecto.servicios.service.SesionAccesoService;
 import com.proyecto.servicios.service.TotpUsuarioService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +22,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
@@ -33,12 +30,23 @@ public class AuthServiceImpl implements AuthService {
 
     private final UsuarioRepository usuarioRepository;
     private final ClienteRepository clienteRepository;
-    private final SesionRepository sesionRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtUtil jwtUtil;
     private final TotpUsuarioService totpUsuarioService;
+    private final DosFactoresService dosFactoresService;
+    private final SesionAccesoService sesionAccesoService;
 
-    // noRollbackFor: el contador de intentos fallidos debe persistir aunque se rechace el login.
+    /**
+     * Primer factor (correo y contraseña). NUNCA emite el token de acceso por sí solo:
+     * <ul>
+     *   <li>Si el usuario tiene Google Authenticator activo y envía codigoTotp válido en la misma petición,
+     *   se completan ambos factores y se emite el token (compatibilidad con clientes existentes).</li>
+     *   <li>En cualquier otro caso devuelve un estado pendiente (segundo factor o configuración obligatoria)
+     *   con un token temporal que no da acceso a la API.</li>
+     * </ul>
+     * Los intentos fallidos solo se restablecen al completar ambos factores, de modo que la contraseña correcta no
+     * reinicia el límite de intentos del segundo factor.
+     * noRollbackFor: el contador de intentos fallidos debe persistir aunque se rechace el acceso.
+     */
     @Override
     @Transactional(noRollbackFor = CredencialesInvalidasException.class)
     public AuthResponseDTO login(LoginRequestDTO request) {
@@ -70,12 +78,9 @@ public class AuthServiceImpl implements AuthService {
             throw new ValidacionNegocioException("El cliente asociado no se encuentra activo.");
         }
 
-        // Segundo factor: Google Authenticator (solo si el usuario lo activó)
-        if (Boolean.TRUE.equals(usuario.getTotpHabilitado())) {
-            String codigoTotp = request.getCodigoTotp();
-            if (codigoTotp == null || codigoTotp.isBlank()) {
-                throw new TotpRequeridoException("Se requiere el código de Google Authenticator (codigoTotp).");
-            }
+        // Ambos factores en una sola petición (solo Google Authenticator, validado en el servidor).
+        String codigoTotp = request.getCodigoTotp();
+        if (Boolean.TRUE.equals(usuario.getTotpHabilitado()) && codigoTotp != null && !codigoTotp.isBlank()) {
             if (!totpUsuarioService.validarCodigoLogin(usuario, codigoTotp.trim())) {
                 log.warn("Código de Google Authenticator inválido para el correo: {}", correo);
                 intentos++;
@@ -86,47 +91,11 @@ public class AuthServiceImpl implements AuthService {
                 usuarioRepository.save(usuario);
                 throw new CredencialesInvalidasException("Código de Google Authenticator inválido o ya utilizado.");
             }
+            return sesionAccesoService.emitir(usuario);
         }
 
-        // Restablecer intentos fallidos y actualizar último acceso
-        usuario.setIntentosFallidos(0);
-        usuario.setFechaUltimoAcceso(LocalDateTime.now());
-        usuarioRepository.save(usuario);
-
-        // Desactivar sesiones previas activas del mismo usuario
-        var sesionesPrevias = sesionRepository.findByUsuarioId(usuario.getId());
-        if (sesionesPrevias != null && !sesionesPrevias.isEmpty()) {
-            for (Sesion s : sesionesPrevias) {
-                if (Boolean.TRUE.equals(s.getActiva())) {
-                    s.setActiva(false);
-                }
-            }
-            sesionRepository.saveAll(sesionesPrevias);
-        }
-
-        // Generar JWT
-        String token = jwtUtil.generateToken(usuario.getUsername(), cliente.getId());
-
-        // Registrar Sesión activa en BD
-        Sesion sesion = Sesion.builder()
-                .usuario(usuario)
-                .tokenSesion(token)
-                .activa(true)
-                .fechaInicio(LocalDateTime.now())
-                .fechaUltimaActividad(LocalDateTime.now())
-                .fechaExpiracion(LocalDateTime.now().plusHours(24))
-                .build();
-        sesionRepository.save(sesion);
-
-        log.info("Inicio de sesión exitoso para usuario: {} con cliente ID: {}", usuario.getUsername(), cliente.getId());
-
-        return AuthResponseDTO.builder()
-                .token(token)
-                .tokenType("Bearer")
-                .username(usuario.getUsername())
-                .clienteId(cliente.getId())
-                .expiresInSeconds(86400L)
-                .build();
+        // Contraseña correcta: falta el segundo factor (o configurarlo). No se entrega token de acceso.
+        return dosFactoresService.iniciar(usuario);
     }
 
     @Override

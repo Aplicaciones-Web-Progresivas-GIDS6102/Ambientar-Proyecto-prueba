@@ -62,6 +62,11 @@ public class Usuario {
     @Column(name = "totp_ultimo_paso")
     private Long totpUltimoPaso;
 
+    /** El usuario verificó su correo y recibe ahí un código de acceso en cada inicio de sesión (2FA por correo). */
+    @Column(name = "correo_2fa_habilitado", nullable = false)
+    @Builder.Default
+    private Boolean correo2faHabilitado = false;
+
     @Column(name = "fecha_creacion", nullable = false, updatable = false)
     private LocalDateTime fechaCreacion;
 

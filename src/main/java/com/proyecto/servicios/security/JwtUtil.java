@@ -20,6 +20,12 @@ import java.util.UUID;
 @Slf4j
 public class JwtUtil {
 
+    /** Claim que distingue el JWT de acceso del token temporal del segundo factor. */
+    public static final String CLAIM_TIPO = "tipo";
+    public static final String TIPO_ACCESO = "ACCESO";
+    public static final String TIPO_PRE_2FA = "PRE_2FA";
+    public static final String CLAIM_ETAPA = "etapa";
+
     @Value("${jwt.secret:9a2f8c7b6e5d4c3b2a109876543210fedcba9876543210123456789abcdef0123}")
     private String secret;
 
@@ -41,10 +47,61 @@ public class JwtUtil {
                 .id(UUID.randomUUID().toString())
                 .subject(username)
                 .claim("clienteId", clienteId)
+                .claim(CLAIM_TIPO, TIPO_ACCESO)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(getSigningKey())
                 .compact();
+    }
+
+    /**
+     * Token temporal emitido tras validar la contraseña, mientras falta el segundo factor.
+     * No crea sesión y el filtro JWT lo rechaza en cualquier endpoint protegido.
+     *
+     * @param etapa VERIFICACION (el usuario ya tiene 2FA) o CONFIGURACION (debe configurarlo).
+     */
+    public String generarTokenPendiente(String username, String etapa, long vigenciaSegundos) {
+        Date now = new Date();
+        return Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .subject(username)
+                .claim(CLAIM_TIPO, TIPO_PRE_2FA)
+                .claim(CLAIM_ETAPA, etapa)
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + vigenciaSegundos * 1000))
+                .signWith(getSigningKey())
+                .compact();
+    }
+
+    /**
+     * Valida un token temporal del segundo factor y devuelve sus claims.
+     *
+     * @throws JwtException si la firma es inválida, expiró o no es un token PRE_2FA.
+     */
+    public Claims validarTokenPendiente(String token) {
+        Claims claims = Jwts.parser()
+                .verifyWith(getSigningKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+        if (!TIPO_PRE_2FA.equals(claims.get(CLAIM_TIPO, String.class))) {
+            throw new JwtException("El token no corresponde a una verificación en dos pasos pendiente.");
+        }
+        return claims;
+    }
+
+    /** True solo para el JWT de acceso emitido después de validar ambos factores. */
+    public boolean esTokenDeAcceso(String token) {
+        try {
+            Claims claims = Jwts.parser()
+                    .verifyWith(getSigningKey())
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+            return TIPO_ACCESO.equals(claims.get(CLAIM_TIPO, String.class));
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
+        }
     }
 
     public String getUsernameFromToken(String token) {

@@ -23,25 +23,42 @@ public final class OtpCorreoPlantilla {
     private OtpCorreoPlantilla() {
     }
 
-    /** Datos que se muestran en el correo. */
+    public static final String ACCION_PAGO = "autorizar tu pago";
+    public static final String ACCION_INICIO_SESION = "iniciar sesión";
+    public static final String ACCION_ACTIVAR_CORREO = "activar la verificación en dos pasos";
+
+    /**
+     * Datos que se muestran en el correo.
+     *
+     * @param accion qué autoriza el código (p. ej. "autorizar tu pago" o "iniciar sesión").
+     * @param monto  importe de la operación; nulo cuando el código no corresponde a un pago.
+     */
     public record Datos(String nombreCliente, String codigo, String descripcionOperacion,
-                        BigDecimal monto, int vigenciaMinutos, int maxIntentos, String nombreBanco) {
+                        BigDecimal monto, int vigenciaMinutos, int maxIntentos, String nombreBanco,
+                        String accion) {
+
+        /** Código para autorizar un pago (compatibilidad con el uso original). */
+        public Datos(String nombreCliente, String codigo, String descripcionOperacion,
+                     BigDecimal monto, int vigenciaMinutos, int maxIntentos, String nombreBanco) {
+            this(nombreCliente, codigo, descripcionOperacion, monto, vigenciaMinutos, maxIntentos, nombreBanco,
+                    ACCION_PAGO);
+        }
     }
 
     public static String asunto(Datos d) {
-        return "Tu código de verificación para autorizar tu pago - " + d.nombreBanco();
+        return "Tu código de verificación para " + d.accion() + " - " + d.nombreBanco();
     }
 
     public static String texto(Datos d) {
         return "Hola, " + nombre(d) + ".\n\n"
-                + "Tu código de verificación para autorizar el pago es: " + d.codigo() + "\n\n"
+                + "Tu código de verificación para " + d.accion() + " es: " + d.codigo() + "\n\n"
                 + "Operación: " + d.descripcionOperacion() + "\n"
-                + "Importe: " + importe(d.monto()) + "\n\n"
-                + "El código es de un solo uso, vence en " + d.vigenciaMinutos() + " minutos y admite "
+                + (d.monto() != null ? "Importe: " + importe(d.monto()) + "\n" : "")
+                + "\nEl código es de un solo uso, vence en " + d.vigenciaMinutos() + " minutos y admite "
                 + d.maxIntentos() + " intentos.\n"
                 + "Nunca compartas este código. " + d.nombreBanco() + " jamás te lo pedirá por teléfono, "
                 + "mensaje o correo.\n"
-                + "Si no solicitaste este pago, ignora este mensaje y comunícate con tu banco.\n\n"
+                + "Si no fuiste tú, ignora este mensaje, cambia tu contraseña y comunícate con tu banco.\n\n"
                 + "Atentamente,\n" + d.nombreBanco();
     }
 
@@ -54,8 +71,9 @@ public final class OtpCorreoPlantilla {
                 + "<body style=\"margin:0;padding:0;background-color:" + FONDO + ";\">"
                 // Texto de vista previa (se muestra junto al asunto en la bandeja de entrada)
                 + "<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">"
-                + "Tu código para autorizar el pago de " + escapar(importe(d.monto())) + " vence en "
-                + d.vigenciaMinutos() + " minutos.</div>"
+                + "Tu código para " + escapar(d.accion())
+                + (d.monto() != null ? " de " + escapar(importe(d.monto())) : "")
+                + " vence en " + d.vigenciaMinutos() + " minutos.</div>"
                 + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" "
                 + "style=\"background-color:" + FONDO + ";\"><tr><td align=\"center\" style=\"padding:32px 12px;\">"
                 + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" "
@@ -77,7 +95,7 @@ public final class OtpCorreoPlantilla {
                 + "<h1 style=\"margin:0 0 16px 0;font-size:22px;line-height:1.3;color:" + TEXTO + ";\">"
                 + "Hola, " + escapar(nombre(d)) + "</h1>"
                 + "<p style=\"margin:0 0 22px 0;font-size:15px;line-height:1.6;color:" + TEXTO_SECUNDARIO + ";\">"
-                + "Usa este código para autorizar tu pago. Escríbelo en la pantalla de confirmación.</p>"
+                + "Usa este código para " + escapar(d.accion()) + ". Escríbelo en la pantalla de verificación.</p>"
                 + "</td></tr>"
 
                 // Código
@@ -97,9 +115,11 @@ public final class OtpCorreoPlantilla {
                 + "<tr><td style=\"padding:24px 32px 8px 32px;\">"
                 + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" "
                 + "style=\"border:1px solid " + BORDE + ";border-radius:10px;font-size:14px;\">"
-                + fila("Operación", escapar(d.descripcionOperacion()), true)
-                + fila("Importe", "<strong style=\"color:" + AZUL_MARINO + ";\">" + escapar(importe(d.monto()))
-                + "</strong>", false)
+                + fila("Operación", escapar(d.descripcionOperacion()), d.monto() != null)
+                + (d.monto() != null
+                    ? fila("Importe", "<strong style=\"color:" + AZUL_MARINO + ";\">" + escapar(importe(d.monto()))
+                        + "</strong>", false)
+                    : "")
                 + "</table></td></tr>"
 
                 // Aviso de seguridad
@@ -108,7 +128,7 @@ public final class OtpCorreoPlantilla {
                 + "style=\"background-color:#FFFBEB;border-left:4px solid #D97706;border-radius:8px;\">"
                 + "<tr><td style=\"padding:14px 16px;font-size:13px;line-height:1.55;color:#7A4A06;\">"
                 + "<strong>Nunca compartas este código.</strong> " + banco + " jamás te lo pedirá por teléfono, "
-                + "mensaje o correo. Si no solicitaste este pago, ignora este mensaje y comunícate con tu banco."
+                + "mensaje o correo. Si no fuiste tú, ignora este mensaje, cambia tu contraseña y comunícate con tu banco."
                 + "</td></tr></table></td></tr>"
 
                 // Pie

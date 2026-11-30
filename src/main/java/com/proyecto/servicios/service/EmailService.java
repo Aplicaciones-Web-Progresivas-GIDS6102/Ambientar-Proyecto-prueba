@@ -20,4 +20,13 @@ public interface EmailService {
      */
     void enviarOtpPago(String destinatario, String nombreCliente, String codigoOtp,
                        String idServicio, String idProducto, BigDecimal monto, int vigenciaMinutos);
+
+    /**
+     * Envía un código de seguridad que no corresponde a un pago (inicio de sesión o activación del 2FA por correo).
+     *
+     * @param accion      qué autoriza el código, p. ej. "iniciar sesión".
+     * @param descripcion texto de la fila "Operación" del correo.
+     */
+    void enviarCodigoSeguridad(String destinatario, String nombreCliente, String codigo, String accion,
+                               String descripcion, int vigenciaMinutos, int maxIntentos);
 }

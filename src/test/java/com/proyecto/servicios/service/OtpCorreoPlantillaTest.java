@@ -73,8 +73,13 @@ class OtpCorreoPlantillaTest {
         assertThat(texto).startsWith("Hola, cliente.");
         assertThat(texto).contains("482913").contains("$1,250.50 MXN").contains("5 minutos");
         assertThat(OtpCorreoPlantilla.html(datos("  "))).contains("Hola, cliente");
-        assertThat(OtpCorreoPlantilla.texto(new OtpCorreoPlantilla.Datos("Ana", "1", "x", null, 5, 3, "B")))
-                .contains("No especificado");
+        // Sin importe (código de inicio de sesión): no se muestra la fila de importe
+        OtpCorreoPlantilla.Datos login = new OtpCorreoPlantilla.Datos("Ana", "123456", "Inicio de sesión en tu cuenta",
+                null, 5, 5, "Banco GestoPago", OtpCorreoPlantilla.ACCION_INICIO_SESION);
+        assertThat(OtpCorreoPlantilla.texto(login)).doesNotContain("Importe").contains("para iniciar sesión es: 123456");
+        assertThat(OtpCorreoPlantilla.html(login)).doesNotContain("Importe").contains("Inicio de sesión en tu cuenta");
+        assertThat(OtpCorreoPlantilla.asunto(login)).startsWith("Tu código de verificación para iniciar sesión");
+        assertThat(OtpCorreoPlantilla.importe(null)).isEqualTo("No especificado");
     }
 
     @Test
