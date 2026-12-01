@@ -80,6 +80,10 @@ public class GestoPagoTransaccion {
     @Column(name = "validacion_mensaje", length = 255)
     private String validacionMensaje;
 
+    /** NUM_AUTORIZACION de la validación de origen, tal como llegó ('-1' = sin autorización). */
+    @Column(name = "validacion_num_autorizacion", length = 50)
+    private String validacionNumAutorizacion;
+
     @Column(name = "validacion_fecha")
     private LocalDateTime validacionFecha;
 

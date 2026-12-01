@@ -260,4 +260,24 @@ class GestoPagoProductoServiceImplTest {
         assertNotNull(response);
         assertEquals("01", response.getCodigo());
     }
+
+    @Test
+    @DisplayName("consultarValidacionServicio: consulta getProductList.do y guarda la validación sin tocar el catálogo")
+    void consultarValidacionServicio() {
+        when(gestoPagoTokenService.obtenerTokenActivo(anyInt(), anyString())).thenReturn(Optional.empty());
+        GestoPagoProductXmlResponse xml = new GestoPagoProductXmlResponse();
+        xml.setMensaje(new MensajeXml("05", "{NUM_AUTORIZACION=-1, isValid=false, message=Origen Valido}"));
+        when(gestoPagoProductClient.getProductList(anyString())).thenReturn(xml);
+        ValidacionServicioGestoPagoService validacion = mock(ValidacionServicioGestoPagoService.class);
+        com.proyecto.servicios.entity.gestopago.GestoPagoValidacionServicio guardada =
+                com.proyecto.servicios.entity.gestopago.GestoPagoValidacionServicio.builder().codigoRespuesta("05").build();
+        when(validacion.registrar(xml)).thenReturn(guardada);
+
+        org.junit.jupiter.api.Assertions.assertNull(productoService.consultarValidacionServicio());
+        productoService.setValidacionServicio(validacion);
+        org.junit.jupiter.api.Assertions.assertSame(guardada, productoService.consultarValidacionServicio());
+
+        verify(gestoPagoProductClient).getProductList("Bearer mock_bearer_token_123");
+        verifyNoInteractions(gestoPagoProductoRepository);
+    }
 }

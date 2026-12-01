@@ -179,6 +179,17 @@ public class GestoPagoProductoServiceImpl implements GestoPagoProductoService {
         }
     }
 
+    @Override
+    public com.proyecto.servicios.entity.gestopago.GestoPagoValidacionServicio consultarValidacionServicio() {
+        if (validacionServicio == null) {
+            return null;
+        }
+        String rawToken = resolverBearerToken();
+        log.info("Consultando validación de origen en getProductList.do con token enmascarado: {}", enmascararToken(rawToken));
+        GestoPagoProductXmlResponse xmlResponse = gestoPagoProductClient.getProductList(formatearBearerHeader(rawToken));
+        return validacionServicio.registrar(xmlResponse);
+    }
+
     /** Guarda la validación de origen sin afectar la sincronización si algo falla. */
     private void registrarValidacion(GestoPagoProductXmlResponse xmlResponse) {
         if (validacionServicio == null) {

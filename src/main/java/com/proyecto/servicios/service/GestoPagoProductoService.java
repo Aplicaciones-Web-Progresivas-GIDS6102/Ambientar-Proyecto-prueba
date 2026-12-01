@@ -17,4 +17,10 @@ public interface GestoPagoProductoService {
      * Sincroniza la lista de productos con el proveedor externo y la ordena por tipoFront (menor a mayor).
      */
     ConsultaProductosResponse sincronizarProductos();
+
+    /**
+     * Consulta getProductList.do solo para obtener y guardar la validación de origen de GestoPago
+     * (CODIGO, NUM_AUTORIZACION, message, isValid). No modifica el catálogo de productos.
+     */
+    com.proyecto.servicios.entity.gestopago.GestoPagoValidacionServicio consultarValidacionServicio();
 }

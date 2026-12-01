@@ -37,6 +37,31 @@ public class ValidacionServicioGestoPagoServiceImpl implements ValidacionServici
     private final GestoPagoValidacionServicioRepository validacionRepository;
     private final GestoPagoTransaccionRepository transaccionRepository;
 
+    /** Para consultar la validación real en cada operación (inyección diferida: evita dependencia circular). */
+    private org.springframework.beans.factory.ObjectProvider<com.proyecto.servicios.service.GestoPagoProductoService> productoServiceProvider;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProductoServiceProvider(
+            org.springframework.beans.factory.ObjectProvider<com.proyecto.servicios.service.GestoPagoProductoService> provider) {
+        this.productoServiceProvider = provider;
+    }
+
+    /** Validación real consultada en este momento; si GestoPago no responde, la última registrada. */
+    private java.util.Optional<GestoPagoValidacionServicio> validacionActual() {
+        if (productoServiceProvider != null) {
+            try {
+                com.proyecto.servicios.service.GestoPagoProductoService productos = productoServiceProvider.getIfAvailable();
+                GestoPagoValidacionServicio consultada = productos != null ? productos.consultarValidacionServicio() : null;
+                if (consultada != null) {
+                    return java.util.Optional.of(consultada);
+                }
+            } catch (Exception e) {
+                log.warn("No se pudo consultar la validación de GestoPago; se usa la última registrada: {}", e.getMessage());
+            }
+        }
+        return validacionRepository.findFirstByOrderByFechaConsultaDescIdDesc();
+    }
+
     private static Pattern campo(String nombre, String valor) {
         return Pattern.compile("(?:^|[{,\\s])" + nombre + "\\s*=\\s*" + valor);
     }
@@ -106,11 +131,12 @@ public class ValidacionServicioGestoPagoServiceImpl implements ValidacionServici
             return;
         }
         if (tx.getValidacionCodigo() == null && tx.getValidacionValida() == null) {
-            validacionRepository.findFirstByOrderByFechaConsultaDescIdDesc().ifPresent(v -> {
+            validacionActual().ifPresent(v -> {
                 tx.setValidacionCodigo(v.getCodigoRespuesta());
                 tx.setValidacionValida(v.getValido());
                 tx.setValidacionCompletada(v.getValidacionCompletada());
                 tx.setValidacionMensaje(v.getMensaje());
+                tx.setValidacionNumAutorizacion(v.getNumAutorizacion());
                 tx.setValidacionFecha(v.getFechaConsulta());
                 transaccionRepository.save(tx);
             });
@@ -141,6 +167,7 @@ public class ValidacionServicioGestoPagoServiceImpl implements ValidacionServici
                 .validacionCompletada(tx.getValidacionCompletada())
                 .valido(tx.getValidacionValida())
                 .mensajeProveedor(tx.getValidacionMensaje())
+                .numAutorizacion(tx.getValidacionNumAutorizacion())
                 .fechaConsulta(tx.getValidacionFecha())
                 .leyenda(ValidacionServicioDTO.LEYENDA)
                 .build();

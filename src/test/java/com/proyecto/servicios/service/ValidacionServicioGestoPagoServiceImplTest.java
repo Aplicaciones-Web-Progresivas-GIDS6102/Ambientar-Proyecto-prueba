@@ -168,4 +168,63 @@ class ValidacionServicioGestoPagoServiceImplTest {
         servicio.adjuntar(r2);
         assertThat(r2.getValidacionServicio()).isNull();
     }
+
+    @SuppressWarnings("unchecked")
+    private org.springframework.beans.factory.ObjectProvider<GestoPagoProductoService> proveedor(GestoPagoProductoService productos) {
+        org.springframework.beans.factory.ObjectProvider<GestoPagoProductoService> p =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(p.getIfAvailable()).thenReturn(productos);
+        return p;
+    }
+
+    @Test
+    @DisplayName("En cada operación consulta la validación real y guarda NUM_AUTORIZACION y MENSAJE con la transacción")
+    void consultaValidacionEnCadaOperacion() {
+        GestoPagoProductoService productos = mock(GestoPagoProductoService.class);
+        when(productos.consultarValidacionServicio()).thenReturn(GestoPagoValidacionServicio.builder()
+                .codigoRespuesta("05").valido(false).validacionCompletada(false).mensaje("Origen Valido")
+                .numAutorizacion("-1").fechaConsulta(LocalDateTime.of(2026, 12, 1, 9, 0)).build());
+        servicio.setProductoServiceProvider(proveedor(productos));
+        GestoPagoTransaccion tx = GestoPagoTransaccion.builder().upc("UPC-N1").estado("APLICADO")
+                .fechaCreacion(LocalDateTime.of(2026, 12, 1, 9, 0, 5)).build();
+        when(transaccionRepository.findByUpc("UPC-N1")).thenReturn(Optional.of(tx));
+        PagoServicioResponse r = PagoServicioResponse.builder().estado(EstadoPagoServicio.APLICADO).upc("UPC-N1").build();
+
+        servicio.adjuntar(r);
+
+        assertThat(r.getValidacionServicio().getNumAutorizacion()).isEqualTo("-1");
+        assertThat(r.getValidacionServicio().getMensajeProveedor()).isEqualTo("Origen Valido");
+        assertThat(r.getValidacionServicio().getCodigoRespuesta()).isEqualTo("05");
+        assertThat(tx.getValidacionNumAutorizacion()).isEqualTo("-1");
+        // El estado del pago y su autorización no cambian
+        assertThat(r.getEstado()).isEqualTo(EstadoPagoServicio.APLICADO);
+        assertThat(r.getNumAutorizacion()).isNull();
+        verify(validacionRepository, never()).findFirstByOrderByFechaConsultaDescIdDesc();
+    }
+
+    @Test
+    @DisplayName("Si GestoPago no responde, usa la última validación registrada")
+    void respaldoSiGestoPagoNoResponde() {
+        GestoPagoProductoService productos = mock(GestoPagoProductoService.class);
+        when(productos.consultarValidacionServicio()).thenThrow(new RuntimeException("timeout"));
+        servicio.setProductoServiceProvider(proveedor(productos));
+        when(validacionRepository.findFirstByOrderByFechaConsultaDescIdDesc()).thenReturn(Optional.of(
+                GestoPagoValidacionServicio.builder().codigoRespuesta("05").valido(false).mensaje("Origen Valido")
+                        .numAutorizacion("-1").fechaConsulta(LocalDateTime.of(2026, 11, 30, 8, 0)).build()));
+        GestoPagoTransaccion tx = GestoPagoTransaccion.builder().upc("UPC-N2").fechaCreacion(LocalDateTime.now()).build();
+        when(transaccionRepository.findByUpc("UPC-N2")).thenReturn(Optional.of(tx));
+        PagoServicioResponse r = PagoServicioResponse.builder().upc("UPC-N2").build();
+
+        servicio.adjuntar(r);
+
+        assertThat(r.getValidacionServicio().getNumAutorizacion()).isEqualTo("-1");
+
+        // Sin servicio de productos disponible también recurre a la última registrada
+        servicio.setProductoServiceProvider(proveedor(null));
+        GestoPagoTransaccion tx2 = GestoPagoTransaccion.builder().upc("UPC-N3").fechaCreacion(LocalDateTime.now()).build();
+        when(transaccionRepository.findByUpc("UPC-N3")).thenReturn(Optional.of(tx2));
+        PagoServicioResponse r2 = PagoServicioResponse.builder().upc("UPC-N3").build();
+        servicio.adjuntar(r2);
+        assertThat(r2.getValidacionServicio().getMensajeProveedor()).isEqualTo("Origen Valido");
+    }
 }

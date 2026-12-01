@@ -33,6 +33,11 @@ public class ValidacionServicioDTO {
     private Boolean valido;
     /** Mensaje de GestoPago, campo message (p. ej. "Origen Valido"). */
     private String mensajeProveedor;
+    /**
+     * NUM_AUTORIZACION tal como lo envió GestoPago en la validación de origen (p. ej. "-1"). Se muestra como dato
+     * del proveedor; no es una autorización del pago.
+     */
+    private String numAutorizacion;
     private LocalDateTime fechaConsulta;
     private String leyenda;
 }
