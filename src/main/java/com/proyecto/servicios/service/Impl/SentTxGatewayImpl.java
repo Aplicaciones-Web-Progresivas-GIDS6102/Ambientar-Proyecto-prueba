@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import com.proyecto.servicios.client.GestoPagoSentTxClient;
 import com.proyecto.servicios.entity.gestopago.GestoPagoToken;
+import com.proyecto.servicios.entity.gestopago.GestoPagoValidacionServicio;
 import com.proyecto.servicios.entity.gestopago.GestoPagoTransaccion;
 import com.proyecto.servicios.enums.EstadoPagoServicio;
 import com.proyecto.servicios.exception.IntegracionNoDisponibleException;
@@ -15,6 +16,7 @@ import com.proyecto.servicios.repositorys.gestopago.GestoPagoTransaccionReposito
 import com.proyecto.servicios.service.AesCipherService;
 import com.proyecto.servicios.service.GestoPagoTokenService;
 import com.proyecto.servicios.service.SentTxGateway;
+import com.proyecto.servicios.service.TextoProveedor;
 import com.proyecto.servicios.service.UpcGenerator;
 import feign.FeignException;
 import lombok.extern.slf4j.Slf4j;
@@ -75,6 +77,14 @@ public class SentTxGatewayImpl implements SentTxGateway {
     @Value("${gestopago.simulacion.exitosa:false}")
     private boolean simulacionExitosa;
 
+    /** Opcional: validación de origen de GestoPago (código 05 / isValid=false = IP no autorizada). */
+    private com.proyecto.servicios.service.ValidacionServicioGestoPagoService validacionServicio;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setValidacionServicio(com.proyecto.servicios.service.ValidacionServicioGestoPagoService validacionServicio) {
+        this.validacionServicio = validacionServicio;
+    }
+
     public SentTxGatewayImpl(GestoPagoSentTxClient sentTxClient,
                              AesCipherService aesCipherService,
                              GestoPagoTokenService tokenService,
@@ -128,16 +138,44 @@ public class SentTxGatewayImpl implements SentTxGateway {
                     .build();
         }
 
+        // Validación de origen: si GestoPago no autoriza el origen (isValid=false / código 05) la API no aplica la
+        // operación. Se marca como no exitosa y no se envía el pago.
+        if (validacionServicio != null) {
+            Optional<GestoPagoValidacionServicio> origen = validacionServicio.validarOrigen();
+            if (origen.isPresent()) {
+                validacionServicio.vincular(tx, origen.get());
+                if (Boolean.FALSE.equals(origen.get().getValido())) {
+                    return rechazarPorOrigen(tx, pago, upc, origen.get());
+                }
+            }
+        }
+
         String respuestaRaw;
         try {
             SentTxRequest request = SentTxRequest.builder().data(payloadCifrado).build();
             respuestaRaw = sentTxClient.sendTx("Bearer " + bearerToken, apiKey, request);
-        } catch (FeignException.Forbidden e) {
-            log.warn("HTTP 403 del proveedor. Invalidando token y forzando renovación. upc={}", upc);
-            tokenService.renovarToken();
-            actualizarTransaccion(tx, "PENDIENTE_CONFIRMACION", "403", "Token expirado; se forzó renovación.");
-            throw new IntegracionNoDisponibleException(
-                    "Token rechazado por el proveedor (403). Se renovó automáticamente. Reintente la operación.");
+        } catch (FeignException.Forbidden | FeignException.Unauthorized e) {
+            // El proveedor rechazó la solicitud (token vencido u origen no autorizado): nunca se aplicó el pago.
+            log.warn("HTTP {} del proveedor al enviar sendTx.do. Se renueva el token y la operación se marca como no exitosa. upc={}",
+                    ((FeignException) e).status(), upc);
+            try {
+                tokenService.renovarToken();
+            } catch (RuntimeException ex) {
+                log.warn("No se pudo renovar el token de GestoPago: {}", ex.getMessage());
+            }
+            String mensajeRechazo = "Operación no exitosa: GestoPago rechazó la solicitud (HTTP " + ((FeignException) e).status()
+                    + "): el origen o el token no están autorizados. No se realizó ningún cargo a tu cuenta.";
+            actualizarTransaccion(tx, "RECHAZADO", String.valueOf(((FeignException) e).status()), mensajeRechazo);
+            return PagoServicioResponse.builder()
+                    .estado(EstadoPagoServicio.RECHAZADO)
+                    .upc(upc)
+                    .idServicio(pago.idServicio())
+                    .idProducto(pago.idProducto())
+                    .monto(pago.monto())
+                    .mensaje(mensajeRechazo)
+                    .codigoProveedor(String.valueOf(((FeignException) e).status()))
+                    .fechaOperacion(LocalDateTime.now())
+                    .build();
         } catch (FeignException e) {
             log.error("Error HTTP {} del proveedor al enviar sendTx.do. upc={}", e.status(), upc, e);
             actualizarTransaccion(tx, "PENDIENTE_CONFIRMACION", String.valueOf(e.status()),
@@ -183,6 +221,20 @@ public class SentTxGatewayImpl implements SentTxGateway {
                     .idProducto(tx.getIdProducto())
                     .monto(tx.getMonto())
                     .mensaje("La transacción ya se encuentra confirmada como APLICADA.")
+                    .build();
+        }
+
+        if ("RECHAZADO".equalsIgnoreCase(tx.getEstado())) {
+            return PagoServicioResponse.builder()
+                    .estado(EstadoPagoServicio.RECHAZADO)
+                    .upc(upc)
+                    .idServicio(tx.getIdServicio())
+                    .idProducto(tx.getIdProducto())
+                    .monto(tx.getMonto())
+                    .mensaje(tx.getMensajeRespuesta() != null ? tx.getMensajeRespuesta()
+                            : "La operación fue rechazada y no se realizó ningún cargo.")
+                    .codigoProveedor(tx.getCodigoRespuesta())
+                    .fechaOperacion(tx.getFechaCreacion())
                     .build();
         }
 
@@ -293,7 +345,10 @@ public class SentTxGatewayImpl implements SentTxGateway {
 
         GestoPagoTxXmlResponse xmlResp = parsearRespuesta(respuestaRaw);
         String codigo = xmlResp != null ? xmlResp.obtenerCodigo() : null;
-        String mensaje = xmlResp != null ? xmlResp.obtenerTexto() : "Sin descripción";
+        String textoProveedor = xmlResp != null ? xmlResp.obtenerTexto() : "";
+        // Nunca se muestran IP, dispositivo ni listas de IP del proveedor: solo message / isValid.
+        String mensaje = xmlResp != null ? TextoProveedor.resumir(textoProveedor) : "Sin descripción";
+        boolean origenNoAutorizado = "false".equals(TextoProveedor.valor(textoProveedor, "isValid", "(true|false)"));
 
         // Se conserva tal cual el número de autorización que envía GestoPago (puede ser '-1' = sin autorización).
         String autorizacionProveedor = xmlResp != null ? xmlResp.getNumAutorizacion() : null;
@@ -312,6 +367,10 @@ public class SentTxGatewayImpl implements SentTxGateway {
         } else {
             // '01' (operación no válida) y cualquier otro código del proveedor es rechazo: nunca se aplica el cargo.
             estado = EstadoPagoServicio.RECHAZADO;
+            if (origenNoAutorizado) {
+                mensaje = "Operación no exitosa: GestoPago no autorizó el origen de la solicitud (código " + codigo + " · "
+                        + mensaje + "). No se realizó ningún cargo a tu cuenta.";
+            }
             actualizarTransaccion(tx, "RECHAZADO", codigo, mensaje);
             log.warn("Pago rechazado por el proveedor. upc={}, codigo={}, mensaje={}", upc, codigo, mensaje);
         }
@@ -415,6 +474,36 @@ public class SentTxGatewayImpl implements SentTxGateway {
                     .mensaje(new GestoPagoTxXmlResponse.MensajeXml(trimmed, trimmed))
                     .build();
         }
+    }
+
+    /** Operación no exitosa porque GestoPago no autoriza el origen: no se envía el pago ni se cobra nada. */
+    private PagoServicioResponse rechazarPorOrigen(GestoPagoTransaccion tx, PagoServicioValidado pago, String upc,
+                                                   GestoPagoValidacionServicio validacion) {
+        java.util.List<String> detalle = new java.util.ArrayList<>();
+        if (validacion.getCodigoRespuesta() != null) {
+            detalle.add("código " + validacion.getCodigoRespuesta());
+        }
+        if (validacion.getMensaje() != null) {
+            detalle.add("message: " + validacion.getMensaje());
+        }
+        if (validacion.getValido() != null) {
+            detalle.add("isValid: " + validacion.getValido());
+        }
+        String mensaje = "Operación no exitosa: GestoPago no autorizó el origen de la solicitud (" + String.join(" · ", detalle)
+                + "). No se realizó ningún cargo a tu cuenta.";
+        actualizarTransaccion(tx, "RECHAZADO", validacion.getCodigoRespuesta(), mensaje);
+        log.warn("Pago no enviado: GestoPago no autorizó el origen (codigo={}, isValid={}). upc={}",
+                validacion.getCodigoRespuesta(), validacion.getValido(), upc);
+        return PagoServicioResponse.builder()
+                .estado(EstadoPagoServicio.RECHAZADO)
+                .upc(upc)
+                .idServicio(pago.idServicio())
+                .idProducto(pago.idProducto())
+                .monto(pago.monto())
+                .mensaje(mensaje)
+                .codigoProveedor(validacion.getCodigoRespuesta())
+                .fechaOperacion(LocalDateTime.now())
+                .build();
     }
 
     private void actualizarTransaccion(GestoPagoTransaccion tx, String estado,

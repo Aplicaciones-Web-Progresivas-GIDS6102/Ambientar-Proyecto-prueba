@@ -6,52 +6,42 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.security.SecureRandom;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 /**
- * Generador de identificadores únicos UPC (Unique Payment Code) para transacciones de GestoPago.
- * Cumple con:
- * - Generador de cadenas aleatorias de alta entropía (SecureRandom).
- * - Caracteres alfanuméricos en mayúsculas.
- * - Longitud estándar y unicidad garantizada en base de datos.
+ * Generador de identificadores únicos UPC (folio de la operación) para transacciones de GestoPago.
+ * <ul>
+ *   <li>Longitud fija de {@value #LONGITUD} caracteres en total: «GP» + {@value #LONGITUD_ALEATORIA} alfanuméricos.</li>
+ *   <li>Mayúsculas y números, generados con SecureRandom (36^8 ≈ 2.8 billones de combinaciones).</li>
+ *   <li>Unicidad garantizada: se revisa en base de datos y se reintenta ante una colisión.</li>
+ * </ul>
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class UpcGenerator {
 
+    public static final int LONGITUD = 10;
+    private static final String PREFIJO = "GP";
+    private static final int LONGITUD_ALEATORIA = LONGITUD - PREFIJO.length();
     private static final String ALFANUMERICO = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static final int LONGITUD_ALEATORIA = 16;
-    private static final DateTimeFormatter TIMESTAMP_FORMATO = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final int MAX_INTENTOS = 20;
 
     private final GestoPagoTransaccionRepository transaccionRepository;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    /**
-     * Genera un UPC único combinando prefijo temporal de alta resolución y sufijo criptográfico aleatorio.
-     * Ejemplo: GP20261030132800A8F29K1L4M7N2P9Q
-     */
+    /** Genera un UPC de 10 caracteres que no existe aún en la base de datos. Ejemplo: GP7K2M9QX4. */
     public String generarUpc() {
-        String upc;
-        int intentos = 0;
-        do {
-            StringBuilder sb = new StringBuilder("GP");
-            sb.append(LocalDateTime.now().format(TIMESTAMP_FORMATO));
+        for (int intento = 1; intento <= MAX_INTENTOS; intento++) {
+            StringBuilder sb = new StringBuilder(PREFIJO);
             for (int i = 0; i < LONGITUD_ALEATORIA; i++) {
-                int index = secureRandom.nextInt(ALFANUMERICO.length());
-                sb.append(ALFANUMERICO.charAt(index));
+                sb.append(ALFANUMERICO.charAt(secureRandom.nextInt(ALFANUMERICO.length())));
             }
-            upc = sb.toString();
-            intentos++;
-            if (intentos > 10) {
-                // Fallback de ultra-unicidad
-                upc = "GP" + java.util.UUID.randomUUID().toString().replace("-", "").toUpperCase();
-                break;
+            String upc = sb.toString();
+            if (!transaccionRepository.existsByUpc(upc)) {
+                log.debug("UPC generado exitosamente: {}", upc);
+                return upc;
             }
-        } while (transaccionRepository.existsByUpc(upc));
-
-        log.debug("UPC generado exitosamente: {}", upc);
-        return upc;
+        }
+        throw new IllegalStateException("No fue posible generar un folio UPC único. Intente de nuevo.");
     }
 }

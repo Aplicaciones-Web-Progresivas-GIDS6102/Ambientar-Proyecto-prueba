@@ -46,6 +46,30 @@ public class ValidacionServicioGestoPagoServiceImpl implements ValidacionServici
         this.productoServiceProvider = provider;
     }
 
+    @Override
+    public java.util.Optional<GestoPagoValidacionServicio> validarOrigen() {
+        if (productoServiceProvider == null) {
+            return java.util.Optional.empty();
+        }
+        try {
+            com.proyecto.servicios.service.GestoPagoProductoService productos = productoServiceProvider.getIfAvailable();
+            return java.util.Optional.ofNullable(productos != null ? productos.consultarValidacionServicio() : null);
+        } catch (Exception e) {
+            log.warn("No se pudo consultar la validación de origen de GestoPago: {}", e.getMessage());
+            return java.util.Optional.empty();
+        }
+    }
+
+    @Override
+    public void vincular(GestoPagoTransaccion tx, GestoPagoValidacionServicio v) {
+        tx.setValidacionCodigo(v.getCodigoRespuesta());
+        tx.setValidacionValida(v.getValido());
+        tx.setValidacionCompletada(v.getValidacionCompletada());
+        tx.setValidacionMensaje(v.getMensaje());
+        tx.setValidacionNumAutorizacion(v.getNumAutorizacion());
+        tx.setValidacionFecha(v.getFechaConsulta());
+    }
+
     /** Validación real consultada en este momento; si GestoPago no responde, la última registrada. */
     private java.util.Optional<GestoPagoValidacionServicio> validacionActual() {
         if (productoServiceProvider != null) {
@@ -92,8 +116,8 @@ public class ValidacionServicioGestoPagoServiceImpl implements ValidacionServici
         if ((codigo == null || codigo.isEmpty()) && completada == null && valido == null) {
             return null;
         }
-        String numAutorizacion = mensaje.getNumAutorizacion() != null && !mensaje.getNumAutorizacion().isBlank()
-                ? mensaje.getNumAutorizacion().trim() : texto(NUM_AUTORIZACION, texto);
+        String numAutorizacion = respuesta.getNumAutorizacion() != null && !respuesta.getNumAutorizacion().isBlank()
+                ? respuesta.getNumAutorizacion().trim() : texto(NUM_AUTORIZACION, texto);
         String mensajeProveedor = texto(MESSAGE, texto);
         return GestoPagoValidacionServicio.builder()
                 .codigoRespuesta(codigo)
@@ -132,12 +156,7 @@ public class ValidacionServicioGestoPagoServiceImpl implements ValidacionServici
         }
         if (tx.getValidacionCodigo() == null && tx.getValidacionValida() == null) {
             validacionActual().ifPresent(v -> {
-                tx.setValidacionCodigo(v.getCodigoRespuesta());
-                tx.setValidacionValida(v.getValido());
-                tx.setValidacionCompletada(v.getValidacionCompletada());
-                tx.setValidacionMensaje(v.getMensaje());
-                tx.setValidacionNumAutorizacion(v.getNumAutorizacion());
-                tx.setValidacionFecha(v.getFechaConsulta());
+                vincular(tx, v);
                 transaccionRepository.save(tx);
             });
         }

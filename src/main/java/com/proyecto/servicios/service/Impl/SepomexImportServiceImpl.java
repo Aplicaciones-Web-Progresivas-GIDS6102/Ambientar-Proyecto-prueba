@@ -1,13 +1,12 @@
 package com.proyecto.servicios.service.Impl;
 
-import com.proyecto.servicios.entity.catalogo.CodigoPostal;
 import com.proyecto.servicios.exception.ValidacionNegocioException;
-import com.proyecto.servicios.repositorys.catalogo.CodigoPostalRepository;
 import com.proyecto.servicios.service.SepomexImportService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -25,15 +24,28 @@ import java.util.Map;
  * Lector del formato oficial de SEPOMEX: archivo de texto separado por '|' en ISO-8859-1, con una línea
  * de leyenda y una línea de encabezados (d_codigo|d_asenta|d_tipo_asenta|D_mnpio|d_estado|d_ciudad|...).
  * Las columnas se localizan por el nombre del encabezado, no por su posición.
+ *
+ * <p>Los ~160 mil asentamientos se insertan por JDBC en lotes y en una sola transacción: no se mantienen entidades en
+ * memoria y las consultas nunca ven un catálogo a medias.
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class SepomexImportServiceImpl implements SepomexImportService {
 
-    private static final int TAMANO_LOTE = 1000;
+    private static final int TAMANO_LOTE = 2000;
+    /** Identificador del candado consultivo de PostgreSQL que serializa la carga del catálogo. */
+    private static final long CANDADO_CARGA = 7_240_001L;
 
-    private final CodigoPostalRepository codigoPostalRepository;
+    private static final String INSERTAR = "INSERT INTO codigos_postales (codigo_postal, asentamiento, tipo_asentamiento, "
+            + "municipio, estado, ciudad, zona, clave_estado, clave_municipio, id_asentamiento) VALUES (?,?,?,?,?,?,?,?,?,?)";
+
+    private final JdbcTemplate jdbcTemplate;
+    private final TransactionTemplate transaccion;
+
+    public SepomexImportServiceImpl(JdbcTemplate jdbcTemplate, PlatformTransactionManager transactionManager) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.transaccion = new TransactionTemplate(transactionManager);
+    }
 
     @Override
     public int importarArchivo(Path archivo) {
@@ -45,11 +57,37 @@ public class SepomexImportServiceImpl implements SepomexImportService {
     }
 
     @Override
-    @Transactional
     public int importar(BufferedReader lector) {
+        Integer total = transaccion.execute(status -> cargar(lector));
+        return total == null ? 0 : total;
+    }
+
+    @Override
+    public int importarSiVacia(OrigenCatalogo origen) {
+        Integer total = transaccion.execute(status -> {
+            Boolean candado = jdbcTemplate.queryForObject("SELECT pg_try_advisory_xact_lock(?)", Boolean.class, CANDADO_CARGA);
+            if (!Boolean.TRUE.equals(candado)) {
+                log.info("Otra instancia está cargando el catálogo SEPOMEX. Se omite esta carga.");
+                return OMITIDO;
+            }
+            Long existentes = jdbcTemplate.queryForObject("SELECT count(*) FROM codigos_postales", Long.class);
+            if (existentes != null && existentes > 0) {
+                log.info("El catálogo de códigos postales ya está cargado ({} asentamientos). Se omite la carga.", existentes);
+                return OMITIDO;
+            }
+            try (BufferedReader lector = origen.abrir()) {
+                return cargar(lector);
+            } catch (IOException e) {
+                throw new UncheckedIOException("No se pudo leer el catálogo SEPOMEX.", e);
+            }
+        });
+        return total == null ? OMITIDO : total;
+    }
+
+    private int cargar(BufferedReader lector) {
         try {
             Map<String, Integer> columnas = null;
-            List<CodigoPostal> lote = new ArrayList<>(TAMANO_LOTE);
+            List<Object[]> lote = new ArrayList<>(TAMANO_LOTE);
             int total = 0;
             String linea;
             while ((linea = lector.readLine()) != null) {
@@ -63,13 +101,13 @@ public class SepomexImportServiceImpl implements SepomexImportService {
                     }
                     continue;
                 }
-                CodigoPostal registro = convertir(campos, columnas);
+                Object[] registro = convertir(campos, columnas);
                 if (registro != null) {
                     lote.add(registro);
                     total++;
                 }
                 if (lote.size() >= TAMANO_LOTE) {
-                    codigoPostalRepository.saveAll(lote);
+                    jdbcTemplate.batchUpdate(INSERTAR, lote);
                     lote.clear();
                 }
             }
@@ -77,7 +115,10 @@ public class SepomexImportServiceImpl implements SepomexImportService {
                 throw new ValidacionNegocioException("El archivo no tiene el encabezado oficial de SEPOMEX (d_codigo|d_asenta|...).");
             }
             if (!lote.isEmpty()) {
-                codigoPostalRepository.saveAll(lote);
+                jdbcTemplate.batchUpdate(INSERTAR, lote);
+            }
+            if (total == 0) {
+                throw new ValidacionNegocioException("El archivo SEPOMEX no contiene asentamientos válidos.");
             }
             log.info("Importación SEPOMEX finalizada: {} asentamientos cargados.", total);
             return total;
@@ -99,7 +140,7 @@ public class SepomexImportServiceImpl implements SepomexImportService {
         return indice;
     }
 
-    private static CodigoPostal convertir(String[] campos, Map<String, Integer> columnas) {
+    private static Object[] convertir(String[] campos, Map<String, Integer> columnas) {
         String cp = valor(campos, columnas, "d_codigo");
         String asentamiento = valor(campos, columnas, "d_asenta");
         String municipio = valor(campos, columnas, "d_mnpio");
@@ -107,18 +148,18 @@ public class SepomexImportServiceImpl implements SepomexImportService {
         if (cp == null || !cp.matches("^\\d{5}$") || asentamiento == null || municipio == null || estado == null) {
             return null;
         }
-        return CodigoPostal.builder()
-                .codigoPostal(cp)
-                .asentamiento(asentamiento)
-                .tipoAsentamiento(valor(campos, columnas, "d_tipo_asenta"))
-                .municipio(municipio)
-                .estado(estado)
-                .ciudad(valor(campos, columnas, "d_ciudad"))
-                .zona(valor(campos, columnas, "d_zona"))
-                .claveEstado(valor(campos, columnas, "c_estado"))
-                .claveMunicipio(valor(campos, columnas, "c_mnpio"))
-                .idAsentamiento(valor(campos, columnas, "id_asenta_cpcons"))
-                .build();
+        return new Object[]{
+                cp,
+                asentamiento,
+                valor(campos, columnas, "d_tipo_asenta"),
+                municipio,
+                estado,
+                valor(campos, columnas, "d_ciudad"),
+                valor(campos, columnas, "d_zona"),
+                valor(campos, columnas, "c_estado"),
+                valor(campos, columnas, "c_mnpio"),
+                valor(campos, columnas, "id_asenta_cpcons")
+        };
     }
 
     private static String valor(String[] campos, Map<String, Integer> columnas, String nombre) {

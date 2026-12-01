@@ -26,6 +26,8 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.proyecto.servicios.entity.gestopago.GestoPagoValidacionServicio;
+
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.Optional;
@@ -33,6 +35,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -138,15 +141,108 @@ class SentTxGatewayImplDirectTest {
     }
 
     @Test
-    @DisplayName("Enviar con error 403 Forbidden del proveedor renueva token y lanza excepción")
+    @DisplayName("Enviar con error 403 Forbidden del proveedor renueva el token y marca la operación como NO exitosa (RECHAZADO)")
     void enviar_Forbidden_RenuevaToken() {
         when(upcGenerator.generarUpc()).thenReturn("UPC_FORBIDDEN");
 
         Request request = Request.create(Request.HttpMethod.POST, "/url", Collections.emptyMap(), null, new RequestTemplate());
         when(sentTxClient.sendTx(anyString(), any(), any())).thenThrow(new FeignException.Forbidden("Forbidden", request, null, null));
 
-        assertThrows(IntegracionNoDisponibleException.class, () -> gateway.enviar(pago));
+        PagoServicioResponse resp = gateway.enviar(pago);
+
+        assertThat(resp.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
+        assertThat(resp.getMensaje()).contains("Operación no exitosa").contains("HTTP 403").contains("ningún cargo");
+        assertThat(resp.getCodigoProveedor()).isEqualTo("403");
         verify(tokenService, times(1)).renovarToken();
+        verify(transaccionRepository, atLeastOnce()).save(argThat(tx -> "RECHAZADO".equals(tx.getEstado())));
+    }
+
+    private ValidacionServicioGestoPagoService validacion(GestoPagoValidacionServicio resultado) {
+        ValidacionServicioGestoPagoService v = mock(ValidacionServicioGestoPagoService.class);
+        when(v.validarOrigen()).thenReturn(Optional.ofNullable(resultado));
+        gateway.setValidacionServicio(v);
+        return v;
+    }
+
+    @Test
+    @DisplayName("Origen NO autorizado (código 05, isValid=false): no se envía el pago y la operación queda NO exitosa con el message de GestoPago")
+    void enviar_OrigenNoAutorizado_NoEnviaPago() {
+        when(upcGenerator.generarUpc()).thenReturn("GP7K2M9QX4");
+        ValidacionServicioGestoPagoService v = validacion(GestoPagoValidacionServicio.builder()
+                .codigoRespuesta("05").valido(false).validacionCompletada(false).mensaje("Origen Valido").numAutorizacion("-1").build());
+
+        PagoServicioResponse resp = gateway.enviar(pago);
+
+        assertThat(resp.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
+        assertThat(resp.getUpc()).isEqualTo("GP7K2M9QX4");
+        assertThat(resp.getCodigoProveedor()).isEqualTo("05");
+        assertThat(resp.getNumAutorizacion()).isNull(); // el -1 nunca se presenta como autorización
+        assertThat(resp.getMensaje()).contains("Operación no exitosa", "código 05", "message: Origen Valido", "isValid: false", "ningún cargo");
+        verify(sentTxClient, never()).sendTx(anyString(), any(), any());
+        verify(v).vincular(any(GestoPagoTransaccion.class), any(GestoPagoValidacionServicio.class));
+        verify(transaccionRepository, atLeastOnce()).save(argThat(tx -> "RECHAZADO".equals(tx.getEstado()) && "05".equals(tx.getCodigoRespuesta())));
+    }
+
+    @Test
+    @DisplayName("Origen válido: el pago sigue su curso hacia sendTx.do")
+    void enviar_OrigenValido_EnviaPago() {
+        when(upcGenerator.generarUpc()).thenReturn("GP7K2M9QX5");
+        validacion(GestoPagoValidacionServicio.builder().codigoRespuesta("00").valido(true).build());
+        when(sentTxClient.sendTx(anyString(), any(), any())).thenReturn(
+                "<RESPONSE><NUM_AUTORIZACION>123456</NUM_AUTORIZACION><MENSAJE><CODIGO>0</CODIGO><TEXTO>Applied</TEXTO></MENSAJE></RESPONSE>");
+
+        PagoServicioResponse resp = gateway.enviar(pago);
+
+        assertThat(resp.getEstado()).isEqualTo(EstadoPagoServicio.APLICADO);
+        verify(sentTxClient).sendTx(anyString(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Si GestoPago no responde la validación de origen, no se bloquea: decide la respuesta de sendTx.do")
+    void enviar_SinValidacionDeOrigen_ContinuaConSendTx() {
+        when(upcGenerator.generarUpc()).thenReturn("GP7K2M9QX6");
+        validacion(null);
+        when(sentTxClient.sendTx(anyString(), any(), any())).thenReturn(
+                "<RESPONSE><NUM_AUTORIZACION>-1</NUM_AUTORIZACION><MENSAJE><CODIGO>01</CODIGO><TEXTO>Operacion no valida</TEXTO></MENSAJE></RESPONSE>");
+
+        PagoServicioResponse resp = gateway.enviar(pago);
+
+        assertThat(resp.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
+        assertThat(resp.getMensaje()).isEqualTo("Operacion no valida");
+        assertThat(resp.getNumAutorizacion()).isNull();
+    }
+
+    @Test
+    @DisplayName("Respuesta 05 de sendTx.do con IPs y datos internos: el mensaje solo conserva message e isValid")
+    void enviar_Respuesta05_NoExponeIps() {
+        when(upcGenerator.generarUpc()).thenReturn("GP7K2M9QX7");
+        when(sentTxClient.sendTx(anyString(), any(), any())).thenReturn(
+                "<RESPONSE><NUM_AUTORIZACION>-1</NUM_AUTORIZACION><MENSAJE><CODIGO>05</CODIGO><TEXTO>{validationCompleted=false, "
+                        + "codigoDispositivo=GPS83-TPV-17, IP=187.140.67.84, isValid=false, validIPS=(83): [163.192.134.186],[44.205.98.58], "
+                        + "message=Origen Valido, idDistribuidor=83}</TEXTO></MENSAJE></RESPONSE>");
+
+        PagoServicioResponse resp = gateway.enviar(pago);
+
+        assertThat(resp.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
+        assertThat(resp.getCodigoProveedor()).isEqualTo("05");
+        assertThat(resp.getMensaje()).contains("Operación no exitosa", "message: Origen Valido", "isValid: false")
+                .doesNotContain("187.140.67.84").doesNotContain("163.192").doesNotContain("GPS83").doesNotContain("validIPS");
+        verify(transaccionRepository, atLeastOnce()).save(argThat(tx -> tx.getMensajeRespuesta() != null
+                && !tx.getMensajeRespuesta().contains("187.140.67.84")));
+    }
+
+    @Test
+    @DisplayName("Conciliar una operación RECHAZADA no consulta al proveedor ni la convierte en aplicada")
+    void confirmar_Rechazada_NoCambia() {
+        GestoPagoTransaccion tx = GestoPagoTransaccion.builder().upc("GP7K2M9QX8").estado("RECHAZADO").codigoRespuesta("05")
+                .mensajeRespuesta("Operación no exitosa: ...").monto(new BigDecimal("30.00")).build();
+        when(transaccionRepository.findByUpc("GP7K2M9QX8")).thenReturn(Optional.of(tx));
+
+        PagoServicioResponse resp = gateway.confirmar("GP7K2M9QX8");
+
+        assertThat(resp.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
+        assertThat(resp.getCodigoProveedor()).isEqualTo("05");
+        verify(sentTxClient, never()).confirmTx(anyString(), any(), any());
     }
 
     @Test

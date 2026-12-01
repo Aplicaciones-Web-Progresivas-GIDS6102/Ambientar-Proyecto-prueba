@@ -19,6 +19,11 @@ import java.util.List;
 @JacksonXmlRootElement(localName = "RESPONSE")
 public class GestoPagoProductXmlResponse {
 
+    //Nodo <NUM_AUTORIZACION> de la raíz (junto a <MENSAJE>); '-1' significa sin autorización.
+
+    @JacksonXmlProperty(localName = "NUM_AUTORIZACION")
+    private String numAutorizacion;
+
     //Nodo <MENSAJE> que contiene el código y texto de respuesta del servicio externo.
 
     @JacksonXmlProperty(localName = "MENSAJE")
@@ -28,6 +33,10 @@ public class GestoPagoProductXmlResponse {
 
     @JacksonXmlProperty(localName = "PRODUCTOS")
     private ProductosWrapper productos;
+
+    public GestoPagoProductXmlResponse(MensajeXml mensaje, ProductosWrapper productos) {
+        this(null, mensaje, productos);
+    }
 
     //Clase interna estática para mapear el nodo <MENSAJE> del XML.
 
@@ -40,14 +49,6 @@ public class GestoPagoProductXmlResponse {
 
         @JacksonXmlProperty(localName = "TEXTO")
         private String texto;
-
-        /** Si GestoPago lo envía como nodo propio; '-1' significa sin autorización. */
-        @JacksonXmlProperty(localName = "NUM_AUTORIZACION")
-        private String numAutorizacion;
-
-        public MensajeXml(String codigo, String texto) {
-            this(codigo, texto, null);
-        }
     }
 
     //Clase interna estática para envolver la lista de elementos <producto> en <PRODUCTOS>.

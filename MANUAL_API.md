@@ -238,11 +238,12 @@ Todas responden con `GenericResponse` (`codigo: 0` y `data`).
 
 Por eso la respuesta indica `"validadaOficialmente": false`. La posición 17 de la CURP usa el valor por defecto: `0` antes de 2000 y `A` desde 2000.
 
-**Código postal (SEPOMEX).** La fuente elegida es el archivo oficial `CPdescarga.txt` del Catálogo Nacional de Códigos Postales de Correos de México (texto separado por `|`, ISO-8859-1). Correos de México no ofrece una API oficial de consulta, y los servicios de terceros tienen restricciones de uso o de licencia. Para cargarlo:
+**Código postal (SEPOMEX).** La fuente es el Catálogo Nacional de Códigos Postales de Correos de México (`CPdescarga.txt`, texto separado por `|`, ISO-8859-1; ~160 mil asentamientos y ~31 mil códigos postales). El archivo se proporciona «para uso particular, sin permitir su distribución a terceros», por eso **no está en el repositorio**: el backend lo descarga solo.
 
-1. Descarga el catálogo completo en formato TXT desde el sitio de Correos de México (Consulta de Códigos Postales, opción de descarga).
-2. Define `SEPOMEX_ARCHIVO` (o `sepomex.archivo`) con la ruta del archivo y arranca el backend. Si la tabla `codigos_postales` está vacía, se importa al iniciar. Las columnas se localizan por su encabezado (`d_codigo`, `d_asenta`, `d_tipo_asenta`, `D_mnpio`, `d_estado`, `d_ciudad`, `d_zona`, `c_estado`, `c_mnpio`, `id_asenta_cpcons`).
-3. Para actualizarlo, vacía la tabla y repite el paso 2.
+- **Carga automática.** Al arrancar, si la tabla `codigos_postales` está vacía, un hilo en segundo plano descarga el catálogo de la página oficial de exportación de Correos de México (todos los estados, formato TXT) y lo importa por JDBC en lotes, en una sola transacción (tarda unos segundos; no retrasa el arranque). Un candado de PostgreSQL evita que dos instancias carguen a la vez. Si falla, reintenta (`sepomex.descarga.intentos`, por defecto 6, cada `sepomex.descarga.espera-minutos`, por defecto 5). Una vez cargado no vuelve a descargar.
+- **Mientras se carga**, `POST /api/v1/catalogos/codigos-postales/consulta` responde `503` con «se está cargando por primera vez» y el formulario ofrece elegir estado y municipio.
+- **Archivo local (opcional).** Con `SEPOMEX_ARCHIVO` se importa ese archivo en lugar de descargarlo. Para actualizar el catálogo, vacía la tabla y reinicia.
+- Las columnas se localizan por su encabezado (`d_codigo`, `d_asenta`, `d_tipo_asenta`, `D_mnpio`, `d_estado`, `d_ciudad`, `d_zona`, `c_estado`, `c_mnpio`, `id_asenta_cpcons`).
 
 SEPOMEX no publica "localidad" por separado: el frontend propone la ciudad y el usuario puede ajustarla.
 
@@ -409,6 +410,8 @@ Cuerpo de `solicitar-2fa`:
 
 El pago usa los mismos campos más `codigo2FA`, el código que llegó al correo.
 
+**Teléfono en recargas y planes.** Los productos del catálogo con `tipoReferencia` `a` o `t` (Telcel, Movistar, Unefon, AT&T, MVNO...) se pagan a un número telefónico: **exactamente 10 dígitos**, sin letras, espacios ni guiones. El backend responde `400` con un mensaje claro («solo admite dígitos…», «un teléfono tiene exactamente 10 dígitos; capturaste N…»). Los productos de referencia (`b`, `c`, `bc`: servicios, tags) conservan la referencia alfanumérica de hasta 50 caracteres. La web y la app limitan el campo a 10 dígitos, descartan las letras al escribir o pegar y avisan en el momento.
+
 **Códigos de respuesta de `sendTx.do`:**
 
 | Código GestoPago | Estado | Efecto |
@@ -448,7 +451,8 @@ Respuesta de un pago rechazado (`422`):
 }
 ```
 
-- `upc` es siempre el que genera nuestro sistema.
+- `upc` es siempre el que genera nuestro sistema y tiene **exactamente 10 caracteres**: `GP` + 8 letras mayúsculas o números (por ejemplo `GP7K2M9QX4`). Se verifica que no exista y se reintenta ante una colisión. Los folios anteriores, más largos, se conservan.
+- **Operación no exitosa cuando la API no aplica.** Antes de enviar el pago se consulta la validación de origen de GestoPago (`getProductList.do`). Si responde `isValid=false` (código `05`, por ejemplo cuando la IP no está autorizada), **no se envía el pago**: la operación queda `RECHAZADO` (HTTP `422`), sin cargo, y el mensaje incluye lo que respondió el proveedor, por ejemplo: *«Operación no exitosa: GestoPago no autorizó el origen de la solicitud (código 05 · message: Origen Valido · isValid: false). No se realizó ningún cargo a tu cuenta.»* Un HTTP `401`/`403` del proveedor también deja la operación `RECHAZADO`. Del texto del proveedor solo se conservan `message`, `isValid` y `validationCompleted`; nunca IPs, dispositivo ni listas de IP.
 - `numAutorizacion` solo aparece si GestoPago envió uno real (`-1` o vacío significan que no lo envió). Nunca se genera localmente. El valor original se guarda en `gestopago_transacciones.num_autorizacion`.
 - El código y el texto de GestoPago se guardan en `codigo_respuesta` y `mensaje_respuesta`.
 - `producto` y `leyendaProducto` salen del catálogo de GestoPago guardado en la base de datos (`gestopago_productos.legend`). Si el producto no tiene leyenda, el campo no se envía.
@@ -464,7 +468,11 @@ Credenciales del servicio externo: usa valores válidos de tu entorno y no los g
 | Propiedad | Variable de entorno | Valor por defecto | Uso |
 |---|---|---|---|
 | `cuenta.saldo-inicial` | `CUENTA_SALDO_INICIAL` | `1000.00` | Regla única del saldo inicial de cada cuenta nueva (MXN) |
-| `sepomex.archivo` | `SEPOMEX_ARCHIVO` | vacío | Ruta del `CPdescarga.txt` oficial que se importa al iniciar |
+| `sepomex.archivo` | `SEPOMEX_ARCHIVO` | vacío | Ruta de un `CPdescarga.txt` local; si se indica, se importa ese archivo en lugar de descargarlo |
+| `sepomex.descarga.habilitada` | `SEPOMEX_DESCARGA_HABILITADA` | `true` | Descarga automática del catálogo de Correos de México cuando la tabla está vacía |
+| `sepomex.descarga.url` | `SEPOMEX_DESCARGA_URL` | página oficial de exportación | URL del formulario de descarga (solo cambiarla si Correos de México la mueve) |
+| `sepomex.descarga.intentos` / `espera-minutos` | `SEPOMEX_DESCARGA_INTENTOS` / `SEPOMEX_DESCARGA_ESPERA_MINUTOS` | `6` / `5` | Reintentos de la descarga y minutos entre intentos |
+| `gestopago.simulacion.exitosa` | `GESTOPAGO_SIMULACION_EXITOSA` | `false` | Modo de demostración: si es `true`, los pagos se simulan como exitosos sin llamar a GestoPago. **Debe estar en `false` en producción** |
 | `brevo.api.key` | `BREVO_API_KEY` | vacío | Clave de la API de Brevo. Sin ella (y sin SMTP) los códigos no se pueden enviar y se responde `503` |
 | `brevo.from.email` | `BREVO_FROM_EMAIL` | — | Remitente. Debe ser de un **dominio propio autenticado en Brevo** (SPF/DKIM/DMARC). Con un remitente `@gmail.com`, `@hotmail.com`, etc., Gmail, Yahoo y Microsoft rechazan los correos o los mandan a spam aunque Brevo responda que los aceptó; al arrancar se registra una advertencia |
 | `brevo.from.name` | `BREVO_FROM_NAME` | `Banco GestoPago` | Nombre visible del remitente |

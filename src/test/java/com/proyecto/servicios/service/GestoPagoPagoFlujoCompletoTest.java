@@ -329,7 +329,7 @@ class GestoPagoPagoFlujoCompletoTest {
     }
 
     @Test
-    @DisplayName("14. Token expirado: HTTP 403 renueva el token y reporta adecuadamente")
+    @DisplayName("14. HTTP 403 del proveedor: renueva el token y la operación queda NO exitosa (RECHAZADO), sin cargo")
     void test14_tokenExpirado() {
         Request feignReq = Request.create(Request.HttpMethod.POST, "/sistema/service/sendTx.do",
                 Collections.emptyMap(), null, StandardCharsets.UTF_8, new RequestTemplate());
@@ -338,9 +338,10 @@ class GestoPagoPagoFlujoCompletoTest {
 
         PagoServicioValidado pago = new PagoServicioValidado(1L, 10L, ID_SERVICIO, ID_PRODUCTO, MONTO, "MXN", "5512345678", null);
 
-        assertThatThrownBy(() -> sentTxGatewayImpl.enviar(pago))
-                .isInstanceOf(IntegracionNoDisponibleException.class)
-                .hasMessageContaining("Token rechazado por el proveedor (403)");
+        PagoServicioResponse respuesta = sentTxGatewayImpl.enviar(pago);
+
+        assertThat(respuesta.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
+        assertThat(respuesta.getMensaje()).contains("Operación no exitosa").contains("HTTP 403");
 
         verify(tokenService).renovarToken();
     }

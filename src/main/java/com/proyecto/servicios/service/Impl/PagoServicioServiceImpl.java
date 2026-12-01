@@ -19,6 +19,7 @@ import com.proyecto.servicios.repositorys.UsuarioRepository;
 import com.proyecto.servicios.repositorys.gestopago.GestoPagoProductoRepository;
 import com.proyecto.servicios.repositorys.gestopago.GestoPagoTransaccionRepository;
 import com.proyecto.servicios.service.PagoServicioService;
+import com.proyecto.servicios.service.ReferenciaProducto;
 import com.proyecto.servicios.service.SegundoFactorService;
 import com.proyecto.servicios.service.SentTxGateway;
 import lombok.extern.slf4j.Slf4j;
@@ -289,6 +290,9 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                 .orElseThrow(() -> productoRepository.existsByIdServicio(request.getIdServicio())
                         ? new ProductoNoValidoException("El producto no corresponde al servicio indicado.")
                         : new ProductoNoValidoException("El servicio indicado no existe."));
+
+        // Recargas y planes de telefonía: el dato es un teléfono de exactamente 10 dígitos (sin letras).
+        ReferenciaProducto.validar(producto, request.getTelefono(), request.getReferencia());
 
         // precio > 0 => precio fijo determinado por el catálogo; precio nulo o 0 => importe variable.
         if (producto.getPrecio() != null && producto.getPrecio() > 0) {

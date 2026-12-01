@@ -9,6 +9,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
@@ -22,25 +23,41 @@ class UpcGeneratorTest {
     private UpcGenerator upcGenerator;
 
     @Test
-    @DisplayName("Generar UPC único exitosamente")
+    @DisplayName("El UPC tiene exactamente 10 caracteres: GP + 8 alfanuméricos en mayúsculas")
     void generarUpc_Exitoso() {
         when(transaccionRepository.existsByUpc(anyString())).thenReturn(false);
 
-        String upc = upcGenerator.generarUpc();
-
-        assertThat(upc).isNotBlank();
-        assertThat(upc).startsWith("GP");
+        for (int i = 0; i < 200; i++) {
+            String upc = upcGenerator.generarUpc();
+            assertThat(upc).hasSize(10).startsWith("GP").matches("^GP[0-9A-Z]{8}$");
+        }
     }
 
     @Test
-    @DisplayName("Generar UPC con reintento ante colisión y fallback")
-    void generarUpc_ConColisionYFallback() {
-        // Simular colisiones consecutivas para probar el fallback de UUID
+    @DisplayName("Los UPC generados no se repiten")
+    void generarUpc_NoSeRepite() {
+        when(transaccionRepository.existsByUpc(anyString())).thenReturn(false);
+        java.util.Set<String> vistos = new java.util.HashSet<>();
+        for (int i = 0; i < 5000; i++) {
+            assertThat(vistos.add(upcGenerator.generarUpc())).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("Ante una colisión reintenta y sigue devolviendo 10 caracteres")
+    void generarUpc_ConColision() {
         when(transaccionRepository.existsByUpc(anyString())).thenReturn(true, true, true, true, true, true, true, true, true, true, false);
 
-        String upc = upcGenerator.generarUpc();
+        assertThat(upcGenerator.generarUpc()).hasSize(10).startsWith("GP");
+    }
 
-        assertThat(upc).isNotBlank();
-        assertThat(upc).startsWith("GP");
+    @Test
+    @DisplayName("Si todos los intentos colisionan, falla en lugar de alargar el folio")
+    void generarUpc_AgotaIntentos() {
+        when(transaccionRepository.existsByUpc(anyString())).thenReturn(true);
+
+        assertThatThrownBy(() -> upcGenerator.generarUpc())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("folio UPC único");
     }
 }

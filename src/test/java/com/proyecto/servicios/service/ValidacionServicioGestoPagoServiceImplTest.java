@@ -27,7 +27,7 @@ import static org.mockito.Mockito.*;
 class ValidacionServicioGestoPagoServiceImplTest {
 
     /** Forma real del TEXTO de getProductList.do (IPs acortadas). */
-    private static final String TEXTO_REAL = "{NUM_AUTORIZACION=-1, validationCompleted=false, codigoDispositivo=GPS83-TPV-17, "
+    private static final String TEXTO_REAL = "{validationCompleted=false, codigoDispositivo=GPS83-TPV-17, "
             + "IP=52.9.155.108, isValid=false, validIPS=(83): , (83) [163.192.134.186],[44.205.98.58], 3.143.40.3, "
             + "message=Origen Valido, idDistribuidor=83}";
 
@@ -49,10 +49,17 @@ class ValidacionServicioGestoPagoServiceImplTest {
         return r;
     }
 
+    /** Forma real: NUM_AUTORIZACION en la raíz de RESPONSE, junto a MENSAJE (no dentro del TEXTO). */
+    private static GestoPagoProductXmlResponse respuestaReal() {
+        GestoPagoProductXmlResponse r = respuesta("05", TEXTO_REAL);
+        r.setNumAutorizacion("-1");
+        return r;
+    }
+
     @Test
     @DisplayName("Extrae CODIGO 05, isValid=false, validationCompleted=false, message y NUM_AUTORIZACION de la respuesta real, sin IPs")
     void extraeRespuestaReal() {
-        GestoPagoValidacionServicio v = servicio.registrar(respuesta("05", TEXTO_REAL));
+        GestoPagoValidacionServicio v = servicio.registrar(respuestaReal());
 
         assertThat(v.getCodigoRespuesta()).isEqualTo("05");
         assertThat(v.getValido()).isFalse();
@@ -77,8 +84,10 @@ class ValidacionServicioGestoPagoServiceImplTest {
         assertThat(v.getNumAutorizacion()).isNull();
 
         GestoPagoProductXmlResponse conNodo = respuesta("05", "{isValid=false}");
-        conNodo.getMensaje().setNumAutorizacion(" -1 ");
+        conNodo.setNumAutorizacion(" -1 ");
         assertThat(servicio.registrar(conNodo).getNumAutorizacion()).isEqualTo("-1");
+        // Si no viene en la raíz, se toma del TEXTO cuando el proveedor lo incluye ahí
+        assertThat(servicio.registrar(respuesta("05", "{NUM_AUTORIZACION=-1, isValid=false}")).getNumAutorizacion()).isEqualTo("-1");
     }
 
     @Test
@@ -226,5 +235,51 @@ class ValidacionServicioGestoPagoServiceImplTest {
         PagoServicioResponse r2 = PagoServicioResponse.builder().upc("UPC-N3").build();
         servicio.adjuntar(r2);
         assertThat(r2.getValidacionServicio().getMensajeProveedor()).isEqualTo("Origen Valido");
+    }
+
+    @Test
+    @DisplayName("Respuesta XML real de getProductList.do: lee NUM_AUTORIZACION de la raíz, CODIGO 05, message e isValid")
+    void leeElXmlRealDelProveedor() throws Exception {
+        String xml = "<?xml version='1.0' encoding='UTF-8'?><RESPONSE> <NUM_AUTORIZACION>-1</NUM_AUTORIZACION><MENSAJE>"
+                + "<CODIGO>05</CODIGO><TEXTO>" + TEXTO_REAL + "</TEXTO></MENSAJE></RESPONSE>";
+        GestoPagoProductXmlResponse respuesta = new com.fasterxml.jackson.dataformat.xml.XmlMapper()
+                .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+                .readValue(xml, GestoPagoProductXmlResponse.class);
+
+        GestoPagoValidacionServicio v = servicio.registrar(respuesta);
+
+        assertThat(v.getNumAutorizacion()).isEqualTo("-1");
+        assertThat(v.getCodigoRespuesta()).isEqualTo("05");
+        assertThat(v.getMensaje()).isEqualTo("Origen Valido");
+        assertThat(v.getValido()).isFalse();
+    }
+
+    @Test
+    @DisplayName("validarOrigen consulta GestoPago en vivo; si falla o no hay servicio devuelve vacío (nunca una validación vieja)")
+    void validarOrigenEnVivo() {
+        assertThat(servicio.validarOrigen()).isEmpty();
+
+        GestoPagoProductoService productos = mock(GestoPagoProductoService.class);
+        GestoPagoValidacionServicio actual = GestoPagoValidacionServicio.builder().codigoRespuesta("05").valido(false).build();
+        when(productos.consultarValidacionServicio()).thenReturn(actual).thenThrow(new RuntimeException("timeout"));
+        servicio.setProductoServiceProvider(proveedor(productos));
+
+        assertThat(servicio.validarOrigen()).contains(actual);
+        assertThat(servicio.validarOrigen()).isEmpty();
+        verifyNoInteractions(validacionRepository);
+    }
+
+    @Test
+    @DisplayName("vincular copia a la transacción código, resultado, mensaje y NUM_AUTORIZACION")
+    void vinculaLaValidacion() {
+        GestoPagoTransaccion tx = GestoPagoTransaccion.builder().upc("U1").build();
+
+        servicio.vincular(tx, GestoPagoValidacionServicio.builder().codigoRespuesta("05").valido(false).validacionCompletada(false)
+                .mensaje("Origen Valido").numAutorizacion("-1").fechaConsulta(LocalDateTime.of(2026, 12, 1, 9, 0)).build());
+
+        assertThat(tx.getValidacionCodigo()).isEqualTo("05");
+        assertThat(tx.getValidacionValida()).isFalse();
+        assertThat(tx.getValidacionMensaje()).isEqualTo("Origen Valido");
+        assertThat(tx.getValidacionNumAutorizacion()).isEqualTo("-1");
     }
 }

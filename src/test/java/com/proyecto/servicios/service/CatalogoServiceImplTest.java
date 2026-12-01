@@ -34,6 +34,7 @@ class CatalogoServiceImplTest {
     @Mock private CodigoPostalRepository codigoPostalRepository;
     @Mock private com.proyecto.servicios.repositorys.EstadoCivilRepository estadoCivilRepository;
     @Mock private com.proyecto.servicios.repositorys.catalogo.CatalogoMunicipioRepository municipioRepository;
+    @Mock private SepomexCargaEstado cargaEstado;
 
     @InjectMocks private CatalogoServiceImpl service;
 
@@ -184,5 +185,20 @@ class CatalogoServiceImplTest {
         // Sin catálogo de municipios para la entidad se acepta lo capturado
         when(municipioRepository.existsByClaveEntidad("JC")).thenReturn(false);
         service.validarEstadoMunicipio("Jalisco", "Cualquiera");
+    }
+
+    @Test
+    @DisplayName("Mientras el catálogo se carga por primera vez, el mensaje lo explica y sugiere la alternativa")
+    void mensajeMientrasSeCarga() {
+        when(codigoPostalRepository.count()).thenReturn(0L);
+        when(cargaEstado.enCurso()).thenReturn(true, false);
+
+        assertThatThrownBy(() -> service.consultarCodigoPostal("03100"))
+                .isInstanceOf(IntegracionNoDisponibleException.class)
+                .hasMessageContaining("se está cargando por primera vez")
+                .hasMessageContaining("selecciona el estado y el municipio");
+        assertThatThrownBy(() -> service.consultarCodigoPostal("03100"))
+                .isInstanceOf(IntegracionNoDisponibleException.class)
+                .hasMessageContaining("no está cargado");
     }
 }

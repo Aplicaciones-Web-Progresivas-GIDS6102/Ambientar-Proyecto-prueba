@@ -373,4 +373,26 @@ class PagoServicioServiceImplTest {
         assertThatThrownBy(() -> service.pagarServicio(request(), USERNAME))
                 .isInstanceOf(CuentaNoAutorizadaException.class);
     }
+
+    @Test
+    void recargaTelcel_conLetras_seRechazaAntesDeConsumirElCodigoYSinTocarElProveedor() {
+        producto.setTipoReferencia("a");
+        PagoServicioRequest conLetras = PagoServicioRequest.builder().numCuenta(CUENTA).idServicio("2284").idProducto("14302")
+                .monto(new BigDecimal("100.00")).referencia("jaisskaba").codigo2FA("907531").build();
+
+        assertThatThrownBy(() -> service.pagarServicio(conLetras, USERNAME))
+                .isInstanceOf(com.proyecto.servicios.exception.ValidacionNegocioException.class)
+                .hasMessageContaining("solo admite dígitos");
+
+        verify(segundoFactor, never()).validarYConsumir(anyLong(), any(), any(), any(), any(), anyString());
+        verifyNoInteractions(gateway);
+        assertThat(cuenta.getSaldo().getSaldoDisponible()).isEqualByComparingTo("500.00");
+    }
+
+    @Test
+    void recargaTelcel_conTelefonoValido_sigueSuCurso() {
+        producto.setTipoReferencia("a");
+
+        assertThat(service.pagarServicio(request(), USERNAME).getEstado()).isEqualTo(EstadoPagoServicio.APLICADO);
+    }
 }

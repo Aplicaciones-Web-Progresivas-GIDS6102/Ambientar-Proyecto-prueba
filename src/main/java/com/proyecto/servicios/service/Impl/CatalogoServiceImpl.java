@@ -17,6 +17,7 @@ import com.proyecto.servicios.repositorys.catalogo.CatalogoProfesionRepository;
 import com.proyecto.servicios.repositorys.catalogo.CodigoPostalRepository;
 import com.proyecto.servicios.repositorys.catalogo.RangoSalarialRepository;
 import com.proyecto.servicios.service.CatalogoService;
+import com.proyecto.servicios.service.SepomexCargaEstado;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,7 @@ public class CatalogoServiceImpl implements CatalogoService {
     private final CodigoPostalRepository codigoPostalRepository;
     private final com.proyecto.servicios.repositorys.EstadoCivilRepository estadoCivilRepository;
     private final CatalogoMunicipioRepository municipioRepository;
+    private final SepomexCargaEstado cargaEstado;
 
     @Override
     @Transactional(readOnly = true)
@@ -93,8 +95,10 @@ public class CatalogoServiceImpl implements CatalogoService {
             throw new ValidacionNegocioException("El código postal debe contener exactamente 5 dígitos numéricos.");
         }
         if (!catalogoCodigosPostalesCargado()) {
-            throw new IntegracionNoDisponibleException(
-                    "El catálogo de códigos postales de SEPOMEX no está cargado en el sistema. Seleccione el estado y el municipio de la lista.");
+            throw new IntegracionNoDisponibleException(cargaEstado != null && cargaEstado.enCurso()
+                    ? "El catálogo de códigos postales se está cargando por primera vez (tarda un par de minutos). "
+                    + "Intenta de nuevo en un momento o selecciona el estado y el municipio de la lista."
+                    : "El catálogo de códigos postales de SEPOMEX no está cargado en el sistema. Seleccione el estado y el municipio de la lista.");
         }
 
         List<CodigoPostal> asentamientos = codigoPostalRepository.findByCodigoPostalOrderByAsentamientoAsc(cp);
