@@ -30,6 +30,9 @@ public interface ClienteService {
      */
     com.proyecto.servicios.entity.Cliente crearClienteEntidad(ClienteRequestDTO dto);
 
+    /** True si ya existe un cliente con ese correo (sin distinguir mayúsculas). */
+    boolean correoRegistrado(String correo);
+
     /**
      * Consulta clientes activos combinando los criterios definidos en el filtro.
      * Excluye a los usuarios con baja lógica.

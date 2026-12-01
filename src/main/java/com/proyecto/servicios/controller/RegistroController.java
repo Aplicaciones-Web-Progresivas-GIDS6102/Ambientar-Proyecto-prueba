@@ -1,5 +1,7 @@
 package com.proyecto.servicios.controller;
 
+import com.proyecto.servicios.dto.CorreoDisponibilidadRequestDTO;
+import com.proyecto.servicios.dto.CorreoDisponibilidadResponseDTO;
 import com.proyecto.servicios.dto.RegistroClienteRequestDTO;
 import com.proyecto.servicios.dto.RegistroClienteResponseDTO;
 import com.proyecto.servicios.model.GenericResponse;
@@ -38,5 +40,18 @@ public class RegistroController {
                 .data(resultado)
                 .build();
         return ResponseEntity.status(HttpStatus.CREATED).body(body);
+    }
+
+    @Operation(summary = "Disponibilidad del correo",
+            description = "Indica si el correo se puede usar para un registro nuevo. Solo devuelve disponible: true/false; "
+                    + "nunca datos del cliente existente. El alta vuelve a validarlo (409 si ya existe).")
+    @PostMapping(value = "/correo/disponibilidad", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<GenericResponse> correoDisponible(@Valid @RequestBody CorreoDisponibilidadRequestDTO request) {
+        boolean disponible = registroClienteService.correoDisponible(request.getCorreo());
+        return ResponseEntity.ok(GenericResponse.builder()
+                .codigo(0)
+                .mensaje(disponible ? "El correo está disponible." : "Este correo ya está registrado. Usa otro correo o inicia sesión.")
+                .data(CorreoDisponibilidadResponseDTO.builder().disponible(disponible).build())
+                .build());
     }
 }

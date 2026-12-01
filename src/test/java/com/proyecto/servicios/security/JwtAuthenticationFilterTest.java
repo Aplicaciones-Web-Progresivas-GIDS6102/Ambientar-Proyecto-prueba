@@ -130,4 +130,18 @@ class JwtAuthenticationFilterTest {
         assertThat(jwtUtil.validarTokenPendiente(jwtUtil.generarTokenPendiente("a", "CONFIGURACION", 60))
                 .get(JwtUtil.CLAIM_ETAPA, String.class)).isEqualTo("CONFIGURACION");
     }
+
+    @Test
+    @DisplayName("La consulta de disponibilidad del correo del registro es pública (no exige token)")
+    void disponibilidadCorreoPublica() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/registro/correo/disponibilidad");
+        request.addHeader("Authorization", "Bearer token-invalido");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filtro.doFilter(request, response, cadena);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(cadena).doFilter(request, response);
+        verifyNoInteractions(sesionRepository);
+    }
 }

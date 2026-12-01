@@ -9,4 +9,7 @@ import com.proyecto.servicios.dto.RegistroClienteResponseDTO;
 public interface RegistroClienteService {
 
     RegistroClienteResponseDTO registrar(RegistroClienteRequestDTO request);
+
+    /** True si el correo aún no pertenece a ningún cliente. Solo informa disponibilidad. */
+    boolean correoDisponible(String correo);
 }

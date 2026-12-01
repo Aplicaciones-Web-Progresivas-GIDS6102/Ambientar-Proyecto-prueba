@@ -394,4 +394,14 @@ class ClienteServiceImplTest {
         assertNotNull(response);
         verify(estatusCuentaRepository, times(1)).save(any(EstatusCuenta.class));
     }
+
+    @Test
+    @DisplayName("correoRegistrado: consulta sin distinguir mayúsculas y recorta espacios; vacío no consulta")
+    void correoRegistrado() {
+        when(clienteRepository.existsByCorreoIgnoreCase("ana@correo.com")).thenReturn(true);
+        assertTrue(clienteService.correoRegistrado("  ana@correo.com "));
+        assertFalse(clienteService.correoRegistrado(null));
+        assertFalse(clienteService.correoRegistrado("  "));
+        verify(clienteRepository, times(1)).existsByCorreoIgnoreCase(anyString());
+    }
 }

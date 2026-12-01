@@ -71,6 +71,12 @@ public class RegistroClienteServiceImpl implements RegistroClienteService {
                 .build();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean correoDisponible(String correo) {
+        return !clienteService.correoRegistrado(correo);
+    }
+
     private void validarCredenciales(RegistroClienteRequestDTO.CredencialesDTO credenciales, String username) {
         if (credenciales.getPassword() == null || !credenciales.getPassword().equals(credenciales.getConfirmacionPassword())) {
             throw new ValidacionNegocioException("La confirmación de la contraseña no coincide.");

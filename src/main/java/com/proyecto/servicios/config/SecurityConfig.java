@@ -81,7 +81,7 @@ public class SecurityConfig {
                         .requestMatchers("/auth/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/clientes", "/api/v1/clientes").permitAll()
                         // Registro integral y catalogos publicos del formulario de registro
-                        .requestMatchers(HttpMethod.POST, "/api/v1/registro").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/registro", "/api/v1/registro/correo/disponibilidad").permitAll()
                         .requestMatchers("/api/v1/catalogos/**").permitAll()
                         // Catálogo público de productos GestoPago
                         .requestMatchers(

@@ -231,4 +231,13 @@ public class ClienteServiceImpl implements ClienteService {
                         .activo(true)
                         .build()));
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean correoRegistrado(String correo) {
+        if (correo == null || correo.isBlank()) {
+            return false;
+        }
+        return clienteRepository.existsByCorreoIgnoreCase(correo.trim());
+    }
 }

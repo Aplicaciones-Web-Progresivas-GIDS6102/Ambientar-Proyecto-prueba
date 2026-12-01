@@ -230,4 +230,13 @@ class RegistroClienteServiceImplTest {
         assertThatThrownBy(() -> service.registrar(request("Mx#9vLq2Tz", "Mx#9vLq2Tz"))).isInstanceOf(CurpDuplicadaException.class);
         verifyNoInteractions(authService);
     }
+
+    @Test
+    @DisplayName("Disponibilidad del correo: reutiliza la verificación del alta de clientes")
+    void correoDisponible() {
+        when(clienteService.correoRegistrado("ana@correo.com")).thenReturn(true);
+        when(clienteService.correoRegistrado("nuevo@correo.com")).thenReturn(false);
+        assertThat(service.correoDisponible("ana@correo.com")).isFalse();
+        assertThat(service.correoDisponible("nuevo@correo.com")).isTrue();
+    }
 }
