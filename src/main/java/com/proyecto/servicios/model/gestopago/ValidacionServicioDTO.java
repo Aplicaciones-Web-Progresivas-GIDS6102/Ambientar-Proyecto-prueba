@@ -38,6 +38,12 @@ public class ValidacionServicioDTO {
      * del proveedor; no es una autorización del pago.
      */
     private String numAutorizacion;
+    /** idDistribuidor de la respuesta de GestoPago. */
+    private String idDistribuidor;
+    /** codigoDispositivo de la respuesta. */
+    private String codigoDispositivo;
+    /** IP desde la que GestoPago vio la solicitud; no incluye la lista de IP autorizadas. */
+    private String ipOrigen;
     private LocalDateTime fechaConsulta;
     private String leyenda;
 }

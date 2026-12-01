@@ -7,6 +7,7 @@ import com.proyecto.servicios.model.gestopago.PagoServicioResponse;
 import com.proyecto.servicios.model.gestopago.ValidacionServicioDTO;
 import com.proyecto.servicios.repositorys.gestopago.GestoPagoTransaccionRepository;
 import com.proyecto.servicios.repositorys.gestopago.GestoPagoValidacionServicioRepository;
+import com.proyecto.servicios.service.TextoProveedor;
 import com.proyecto.servicios.service.ValidacionServicioGestoPagoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -67,6 +68,9 @@ public class ValidacionServicioGestoPagoServiceImpl implements ValidacionServici
         tx.setValidacionCompletada(v.getValidacionCompletada());
         tx.setValidacionMensaje(v.getMensaje());
         tx.setValidacionNumAutorizacion(v.getNumAutorizacion());
+        tx.setValidacionIdDistribuidor(v.getIdDistribuidor());
+        tx.setValidacionDispositivo(v.getCodigoDispositivo());
+        tx.setValidacionIp(v.getIpOrigen());
         tx.setValidacionFecha(v.getFechaConsulta());
     }
 
@@ -126,6 +130,8 @@ public class ValidacionServicioGestoPagoServiceImpl implements ValidacionServici
                 .mensaje(mensajeProveedor != null && mensajeProveedor.length() > 255 ? mensajeProveedor.substring(0, 255) : mensajeProveedor)
                 .numAutorizacion(numAutorizacion)
                 .idDistribuidor(texto(ID_DISTRIBUIDOR, texto))
+                .codigoDispositivo(TextoProveedor.valor(texto, "codigoDispositivo", "([^,}]*)"))
+                .ipOrigen(TextoProveedor.valor(texto, "IP", "(\\d{1,3}(?:\\.\\d{1,3}){3})"))
                 .fechaConsulta(fecha)
                 .build();
     }
@@ -187,6 +193,9 @@ public class ValidacionServicioGestoPagoServiceImpl implements ValidacionServici
                 .valido(tx.getValidacionValida())
                 .mensajeProveedor(tx.getValidacionMensaje())
                 .numAutorizacion(tx.getValidacionNumAutorizacion())
+                .idDistribuidor(tx.getValidacionIdDistribuidor())
+                .codigoDispositivo(tx.getValidacionDispositivo())
+                .ipOrigen(tx.getValidacionIp())
                 .fechaConsulta(tx.getValidacionFecha())
                 .leyenda(ValidacionServicioDTO.LEYENDA)
                 .build();

@@ -41,6 +41,14 @@ public class GestoPagoValidacionServicio {
     @Column(name = "id_distribuidor", length = 20)
     private String idDistribuidor;
 
+    /** codigoDispositivo de la respuesta (identifica nuestro equipo ante GestoPago). */
+    @Column(name = "codigo_dispositivo", length = 50)
+    private String codigoDispositivo;
+
+    /** IP desde la que GestoPago vio la solicitud (la de nuestro servidor); nunca la lista de IP autorizadas. */
+    @Column(name = "ip_origen", length = 45)
+    private String ipOrigen;
+
     @Column(name = "fecha_consulta", nullable = false)
     private LocalDateTime fechaConsulta;
 }

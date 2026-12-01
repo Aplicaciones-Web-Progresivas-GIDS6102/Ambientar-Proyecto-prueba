@@ -163,8 +163,9 @@ public class SentTxGatewayImpl implements SentTxGateway {
             } catch (RuntimeException ex) {
                 log.warn("No se pudo renovar el token de GestoPago: {}", ex.getMessage());
             }
-            String mensajeRechazo = "Operación no exitosa: GestoPago rechazó la solicitud (HTTP " + ((FeignException) e).status()
-                    + "): el origen o el token no están autorizados. No se realizó ningún cargo a tu cuenta.";
+            String mensajeRechazo = "Operación no exitosa: no se pudo realizar el pago porque GestoPago rechazó la solicitud (HTTP "
+                    + ((FeignException) e).status() + "): el origen o el token no están autorizados. "
+                    + "No se realizó ningún cargo ni descuento en tu cuenta.";
             actualizarTransaccion(tx, "RECHAZADO", String.valueOf(((FeignException) e).status()), mensajeRechazo);
             return PagoServicioResponse.builder()
                     .estado(EstadoPagoServicio.RECHAZADO)
@@ -368,8 +369,9 @@ public class SentTxGatewayImpl implements SentTxGateway {
             // '01' (operación no válida) y cualquier otro código del proveedor es rechazo: nunca se aplica el cargo.
             estado = EstadoPagoServicio.RECHAZADO;
             if (origenNoAutorizado) {
-                mensaje = "Operación no exitosa: GestoPago no autorizó el origen de la solicitud (código " + codigo + " · "
-                        + mensaje + "). No se realizó ningún cargo a tu cuenta.";
+                mensaje = "Operación no exitosa: no se pudo realizar el pago porque la API de GestoPago no se pudo consumir "
+                        + "(no autorizó el origen de la solicitud: código " + codigo + " · " + mensaje
+                        + "). No se realizó ningún cargo ni descuento en tu cuenta.";
             }
             actualizarTransaccion(tx, "RECHAZADO", codigo, mensaje);
             log.warn("Pago rechazado por el proveedor. upc={}, codigo={}, mensaje={}", upc, codigo, mensaje);
@@ -489,8 +491,9 @@ public class SentTxGatewayImpl implements SentTxGateway {
         if (validacion.getValido() != null) {
             detalle.add("isValid: " + validacion.getValido());
         }
-        String mensaje = "Operación no exitosa: GestoPago no autorizó el origen de la solicitud (" + String.join(" · ", detalle)
-                + "). No se realizó ningún cargo a tu cuenta.";
+        String mensaje = "Operación no exitosa: no se pudo realizar el pago porque la API de GestoPago no se pudo consumir "
+                + "(no autorizó el origen de la solicitud: " + String.join(" · ", detalle)
+                + "). No se realizó ningún cargo ni descuento en tu cuenta.";
         actualizarTransaccion(tx, "RECHAZADO", validacion.getCodigoRespuesta(), mensaje);
         log.warn("Pago no enviado: GestoPago no autorizó el origen (codigo={}, isValid={}). upc={}",
                 validacion.getCodigoRespuesta(), validacion.getValido(), upc);

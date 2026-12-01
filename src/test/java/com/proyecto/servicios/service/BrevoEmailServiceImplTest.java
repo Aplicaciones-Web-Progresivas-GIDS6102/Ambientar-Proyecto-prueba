@@ -191,4 +191,39 @@ class BrevoEmailServiceImplTest {
         ReflectionTestUtils.setField(emailService, "fromEmail", "sin-arroba");
         assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(emailService, "revisarConfiguracion"));
     }
+
+    @Test
+    @DisplayName("enviarPagoNoRealizado envía por Brevo el asunto y el HTML con el desglose; si nadie lo confirma lanza error")
+    void enviarPagoNoRealizado() throws IOException {
+        java.util.concurrent.atomic.AtomicReference<String> cuerpo = new java.util.concurrent.atomic.AtomicReference<>();
+        mockHttpServer = HttpServer.create(new InetSocketAddress(0), 0);
+        mockPort = mockHttpServer.getAddress().getPort();
+        mockHttpServer.createContext("/smtp/email", exchange -> {
+            cuerpo.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] response = "{\"messageId\":\"msg-nr-1\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(201, response.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(response);
+            }
+        });
+        mockHttpServer.start();
+        ReflectionTestUtils.setField(emailService, "brevoApiKey", "xkeysib-test-simulado");
+        ReflectionTestUtils.setField(emailService, "brevoApiUrl", "http://localhost:" + mockPort);
+
+        var datos = new com.proyecto.servicios.service.PagoNoRealizadoCorreoPlantilla.Datos("Ana", "Telcel — Amigo", new BigDecimal("30.00"),
+                "5512345678", "GP7K2M9QX4", java.time.LocalDateTime.of(2026, 12, 1, 10, 0), "Motivo",
+                com.proyecto.servicios.model.gestopago.ValidacionServicioDTO.builder().numAutorizacion("-1").codigoRespuesta("05")
+                        .valido(false).mensajeProveedor("Origen Valido").build(),
+                "05", "x", null);
+
+        assertDoesNotThrow(() -> emailService.enviarPagoNoRealizado("ana@example.com", datos));
+
+        assertTrue(cuerpo.get().contains("No se pudo realizar tu operaci"));
+        assertTrue(cuerpo.get().contains("NUM_AUTORIZACION"));
+        assertTrue(cuerpo.get().contains("Origen Valido"));
+        assertTrue(cuerpo.get().contains("Banco Test")); // el nombre del remitente es el del banco
+
+        // Sin destinatario no se envía nada
+        assertThrows(CorreoNoEnviadoException.class, () -> emailService.enviarPagoNoRealizado(" ", datos));
+    }
 }

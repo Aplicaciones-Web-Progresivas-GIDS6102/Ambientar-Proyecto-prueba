@@ -395,4 +395,83 @@ class PagoServicioServiceImplTest {
 
         assertThat(service.pagarServicio(request(), USERNAME).getEstado()).isEqualTo(EstadoPagoServicio.APLICADO);
     }
+
+    private EmailService conCorreo() {
+        EmailService email = mock(EmailService.class);
+        cliente.setCorreo("ana.perez@example.com");
+        cliente.setNombre("Ana");
+        cliente.setApellidoPaterno("Pérez");
+        service.setEmailService(email);
+        return email;
+    }
+
+    private PagoServicioResponse rechazoPorOrigen() {
+        return PagoServicioResponse.builder().estado(EstadoPagoServicio.RECHAZADO).upc("GP7K2M9QX4").codigoProveedor("05")
+                .mensaje("Operación no exitosa: ...").fechaOperacion(java.time.LocalDateTime.of(2026, 12, 1, 10, 0))
+                .validacionServicio(com.proyecto.servicios.model.gestopago.ValidacionServicioDTO.builder().numAutorizacion("-1")
+                        .codigoRespuesta("05").valido(false).validacionCompletada(false).mensajeProveedor("Origen Valido")
+                        .idDistribuidor("83").build())
+                .build();
+    }
+
+    @Test
+    void operacionNoRealizada_enviaCorreoConElDesgloseYNoDescuenta() {
+        EmailService email = conCorreo();
+        when(gateway.enviar(any())).thenReturn(rechazoPorOrigen());
+
+        PagoServicioResponse r = service.pagarServicio(request(), USERNAME);
+
+        assertThat(r.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
+        assertThat(cuenta.getSaldo().getSaldoDisponible()).isEqualByComparingTo("500.00"); // sin descuento
+        ArgumentCaptor<PagoNoRealizadoCorreoPlantilla.Datos> captor = ArgumentCaptor.forClass(PagoNoRealizadoCorreoPlantilla.Datos.class);
+        verify(email).enviarPagoNoRealizado(eq("ana.perez@example.com"), captor.capture());
+        PagoNoRealizadoCorreoPlantilla.Datos d = captor.getValue();
+        assertThat(d.upc()).isEqualTo("GP7K2M9QX4");
+        assertThat(d.nombreCliente()).isEqualTo("Ana Pérez");
+        assertThat(d.operacion()).isEqualTo("ABIB — ABIB 100");
+        assertThat(d.referencia()).isEqualTo("5512345678");
+        assertThat(d.motivo()).contains("La API de GestoPago no se pudo consumir").contains("código 05");
+        assertThat(d.validacion().getNumAutorizacion()).isEqualTo("-1");
+        assertThat(r.getCorreoExplicacionEnviado()).isTrue();
+        assertThat(r.getCorreoEnmascarado()).isEqualTo("a***z@example.com");
+    }
+
+    @Test
+    void operacionNoRealizada_siElCorreoFallaLoIndicaYSigueRechazada() {
+        EmailService email = conCorreo();
+        doThrow(new com.proyecto.servicios.exception.CorreoNoEnviadoException("sin proveedor"))
+                .when(email).enviarPagoNoRealizado(anyString(), any());
+        when(gateway.enviar(any())).thenReturn(rechazoPorOrigen());
+
+        PagoServicioResponse r = service.pagarServicio(request(), USERNAME);
+
+        assertThat(r.getEstado()).isEqualTo(EstadoPagoServicio.RECHAZADO);
+        assertThat(r.getCorreoExplicacionEnviado()).isFalse(); // nunca se afirma que se envió
+        assertThat(cuenta.getSaldo().getSaldoDisponible()).isEqualByComparingTo("500.00");
+    }
+
+    @Test
+    void rechazoSinValidacionDeOrigen_explicaElCodigoDelProveedor() {
+        EmailService email = conCorreo();
+        when(gateway.enviar(any())).thenReturn(PagoServicioResponse.builder().estado(EstadoPagoServicio.RECHAZADO)
+                .upc("GP1").codigoProveedor("01").mensaje("Operacion no valida").build());
+
+        service.pagarServicio(request(), USERNAME);
+
+        ArgumentCaptor<PagoNoRealizadoCorreoPlantilla.Datos> captor = ArgumentCaptor.forClass(PagoNoRealizadoCorreoPlantilla.Datos.class);
+        verify(email).enviarPagoNoRealizado(anyString(), captor.capture());
+        assertThat(captor.getValue().motivo()).isEqualTo("GestoPago rechazó la operación (código 01), por lo que el pago no se aplicó.");
+        assertThat(captor.getValue().validacion()).isNull();
+    }
+
+    @Test
+    void pagoAplicadoOPendiente_noEnviaCorreoDeOperacionNoRealizada() {
+        EmailService email = conCorreo();
+
+        service.pagarServicio(request(), USERNAME); // APLICADO (configuración por defecto)
+        when(gateway.enviar(any())).thenReturn(PagoServicioResponse.builder().estado(EstadoPagoServicio.PENDIENTE_CONFIRMACION).upc("U2").build());
+        service.pagarServicio(request(), USERNAME);
+
+        verify(email, never()).enviarPagoNoRealizado(anyString(), any());
+    }
 }

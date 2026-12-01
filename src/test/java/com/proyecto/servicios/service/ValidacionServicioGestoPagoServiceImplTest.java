@@ -67,10 +67,13 @@ class ValidacionServicioGestoPagoServiceImplTest {
         assertThat(v.getMensaje()).isEqualTo("Origen Valido");
         assertThat(v.getNumAutorizacion()).isEqualTo("-1");
         assertThat(v.getIdDistribuidor()).isEqualTo("83");
+        assertThat(v.getIpOrigen()).isEqualTo("52.9.155.108");
+        assertThat(v.getCodigoDispositivo()).isEqualTo("GPS83-TPV-17");
         assertThat(v.getFechaConsulta()).isNotNull();
         // Ningún dato interno se guarda
-        assertThat(String.valueOf(v.getMensaje()) + v.getNumAutorizacion() + v.getIdDistribuidor())
-                .doesNotContain("52.9.155.108").doesNotContain("GPS83");
+        // Solo se guarda la IP de origen: nunca la lista de IP autorizadas
+        assertThat(String.valueOf(v.getMensaje()) + v.getNumAutorizacion() + v.getIdDistribuidor() + v.getIpOrigen()
+                + v.getCodigoDispositivo()).doesNotContain("163.192.134.186").doesNotContain("3.143.40.3");
         verify(validacionRepository).save(any());
     }
 

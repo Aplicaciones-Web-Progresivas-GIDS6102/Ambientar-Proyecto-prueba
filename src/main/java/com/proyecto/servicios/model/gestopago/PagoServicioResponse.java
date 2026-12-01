@@ -33,4 +33,8 @@ public class PagoServicioResponse {
     private ComprobantePagoDTO comprobante;
     /** Validación de origen de GestoPago asociada a la operación (código y resultado reales del proveedor). */
     private ValidacionServicioDTO validacionServicio;
+    /** En operaciones no realizadas: true si el correo con la explicación fue aceptado por el proveedor de correo. */
+    private Boolean correoExplicacionEnviado;
+    /** Correo (enmascarado) al que se envió la explicación. */
+    private String correoEnmascarado;
 }

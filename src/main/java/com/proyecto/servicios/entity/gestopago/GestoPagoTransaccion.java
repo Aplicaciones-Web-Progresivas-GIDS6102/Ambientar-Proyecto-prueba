@@ -84,6 +84,15 @@ public class GestoPagoTransaccion {
     @Column(name = "validacion_num_autorizacion", length = 50)
     private String validacionNumAutorizacion;
 
+    @Column(name = "validacion_id_distribuidor", length = 20)
+    private String validacionIdDistribuidor;
+
+    @Column(name = "validacion_dispositivo", length = 50)
+    private String validacionDispositivo;
+
+    @Column(name = "validacion_ip", length = 45)
+    private String validacionIp;
+
     @Column(name = "validacion_fecha")
     private LocalDateTime validacionFecha;
 

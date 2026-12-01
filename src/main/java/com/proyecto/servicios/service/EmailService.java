@@ -33,4 +33,10 @@ public interface EmailService {
      */
     void enviarCodigoSeguridad(String destinatario, String nombreCliente, String codigo, String accion,
                                String descripcion, int vigenciaMinutos, int maxIntentos);
+
+    /**
+     * Envía el correo que explica que una operación NO se pudo realizar, con la respuesta de GestoPago desglosada.
+     * El nombre del banco lo toma la implementación (nombre del remitente).
+     */
+    void enviarPagoNoRealizado(String destinatario, PagoNoRealizadoCorreoPlantilla.Datos datos);
 }

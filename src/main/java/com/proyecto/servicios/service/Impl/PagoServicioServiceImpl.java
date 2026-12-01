@@ -82,6 +82,59 @@ public class PagoServicioServiceImpl implements PagoServicioService {
         this.validacionServicio = validacionServicio;
     }
 
+    /** Opcional: correo que explica que la operación no se pudo realizar. */
+    private com.proyecto.servicios.service.EmailService emailService;
+
+    @Autowired(required = false)
+    public void setEmailService(com.proyecto.servicios.service.EmailService emailService) {
+        this.emailService = emailService;
+    }
+
+    /**
+     * Cuando la operación no se pudo realizar (rechazada), envía al cliente un correo con la explicación y la respuesta de
+     * GestoPago desglosada. Nunca interrumpe el pago: si el correo no sale, la respuesta lo indica
+     * ({@code correoExplicacionEnviado=false}) y el detalle sigue visible en pantalla y en el ticket.
+     */
+    private void notificarOperacionNoRealizada(Cliente cliente, GestoPagoProducto producto, PagoServicioRequest request,
+                                               PagoServicioResponse respuesta) {
+        if (emailService == null || respuesta.getEstado() != EstadoPagoServicio.RECHAZADO) {
+            return;
+        }
+        String correo = cliente.getCorreo();
+        try {
+            com.proyecto.servicios.model.gestopago.ValidacionServicioDTO validacion = respuesta.getValidacionServicio();
+            boolean origenNoAutorizado = validacion != null && Boolean.FALSE.equals(validacion.getValido());
+            String motivo = origenNoAutorizado
+                    ? "La API de GestoPago no se pudo consumir: no autorizó el origen de la solicitud (código "
+                            + validacion.getCodigoRespuesta() + "), por lo que el pago no se envió ni se aplicó."
+                    : "GestoPago rechazó la operación" + (respuesta.getCodigoProveedor() != null
+                            ? " (código " + respuesta.getCodigoProveedor() + ")" : "") + ", por lo que el pago no se aplicó.";
+            String nombre = (cliente.getNombre() != null ? cliente.getNombre() : "")
+                    + (cliente.getApellidoPaterno() != null ? " " + cliente.getApellidoPaterno() : "");
+            emailService.enviarPagoNoRealizado(correo, new com.proyecto.servicios.service.PagoNoRealizadoCorreoPlantilla.Datos(
+                    nombre.trim(), nombreProducto(producto), request.getMonto(),
+                    request.getTelefono() != null ? request.getTelefono() : request.getReferencia(),
+                    respuesta.getUpc(), respuesta.getFechaOperacion(), motivo, validacion,
+                    respuesta.getCodigoProveedor(), respuesta.getMensaje(), null));
+            respuesta.setCorreoExplicacionEnviado(true);
+            respuesta.setCorreoEnmascarado(enmascararCorreo(correo));
+        } catch (RuntimeException e) {
+            log.warn("No se pudo enviar el correo de operación no realizada (upc={}): {}", respuesta.getUpc(), e.getMessage());
+            respuesta.setCorreoExplicacionEnviado(false);
+            respuesta.setCorreoEnmascarado(enmascararCorreo(correo));
+        }
+    }
+
+    private static String enmascararCorreo(String correo) {
+        if (correo == null || !correo.contains("@")) {
+            return null;
+        }
+        int arroba = correo.indexOf('@');
+        String local = correo.substring(0, arroba);
+        String visible = local.length() <= 2 ? local.substring(0, 1) : local.charAt(0) + "***" + local.charAt(local.length() - 1);
+        return visible + correo.substring(arroba);
+    }
+
     /** Agrega la validación del servicio y la fecha original de la operación; nunca interrumpe el pago. */
     private void adjuntarValidacion(PagoServicioResponse respuesta) {
         if (validacionServicio == null) {
@@ -159,6 +212,7 @@ public class PagoServicioServiceImpl implements PagoServicioService {
                     cuenta.getId(), respuesta.getEstado());
         }
         adjuntarValidacion(respuesta);
+        notificarOperacionNoRealizada(cliente, producto, request, respuesta);
 
         return respuesta;
     }

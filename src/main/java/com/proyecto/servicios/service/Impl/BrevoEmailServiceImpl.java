@@ -5,6 +5,7 @@ import com.proyecto.servicios.repositorys.gestopago.GestoPagoProductoRepository;
 import com.proyecto.servicios.exception.CorreoNoEnviadoException;
 import com.proyecto.servicios.service.EmailService;
 import com.proyecto.servicios.service.OtpCorreoPlantilla;
+import com.proyecto.servicios.service.PagoNoRealizadoCorreoPlantilla;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -83,20 +84,31 @@ public class BrevoEmailServiceImpl implements EmailService {
         enviar(destinatario, nombreCliente, datos);
     }
 
+    @Override
+    public void enviarPagoNoRealizado(String destinatario, PagoNoRealizadoCorreoPlantilla.Datos datos) {
+        PagoNoRealizadoCorreoPlantilla.Datos conBanco = new PagoNoRealizadoCorreoPlantilla.Datos(
+                datos.nombreCliente(), datos.operacion(), datos.monto(), datos.referencia(), datos.upc(), datos.fechaHora(),
+                datos.motivo(), datos.validacion(), datos.codigoProveedor(), datos.mensajeProveedor(), fromName);
+        enviar(destinatario, datos.nombreCliente(), PagoNoRealizadoCorreoPlantilla.asunto(conBanco),
+                PagoNoRealizadoCorreoPlantilla.texto(conBanco), PagoNoRealizadoCorreoPlantilla.html(conBanco));
+    }
+
     /**
      * Envía el correo por Brevo (API HTTP) y, si no es posible, por SMTP cuando esté configurado.
      * Si ningún proveedor confirma el envío lanza {@link CorreoNoEnviadoException}: nunca se simula un envío
      * exitoso ni se escribe el código en la bitácora.
      */
     private void enviar(String destinatario, String nombreCliente, OtpCorreoPlantilla.Datos datos) {
+        enviar(destinatario, nombreCliente, OtpCorreoPlantilla.asunto(datos), OtpCorreoPlantilla.texto(datos),
+                OtpCorreoPlantilla.html(datos));
+    }
+
+    private void enviar(String destinatario, String nombreCliente, String subject, String textBody, String htmlBody) {
         if (destinatario == null || destinatario.isBlank()) {
-            throw new CorreoNoEnviadoException("La cuenta no tiene un correo registrado para enviar el código.");
+            throw new CorreoNoEnviadoException("La cuenta no tiene un correo registrado para enviar el mensaje.");
         }
 
         String maskedEmail = enmascararCorreo(destinatario);
-        String subject = OtpCorreoPlantilla.asunto(datos);
-        String textBody = OtpCorreoPlantilla.texto(datos);
-        String htmlBody = OtpCorreoPlantilla.html(datos);
 
         // 1. Brevo REST API (proveedor principal)
         if (brevoConfigurado()) {

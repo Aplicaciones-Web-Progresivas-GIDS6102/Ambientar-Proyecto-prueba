@@ -12,13 +12,13 @@ import java.util.Locale;
  */
 public final class OtpCorreoPlantilla {
 
-    private static final String AZUL_MARINO = "#142B4A";
-    private static final String AZUL = "#1769AA";
-    private static final String TURQUESA = "#19B6A4";
-    private static final String FONDO = "#F5F7FA";
-    private static final String TEXTO = "#202B3C";
-    private static final String TEXTO_SECUNDARIO = "#5B6678";
-    private static final String BORDE = "#E2E8F0";
+    static final String AZUL_MARINO = "#142B4A";
+    static final String AZUL = "#1769AA";
+    static final String TURQUESA = "#19B6A4";
+    static final String FONDO = "#F5F7FA";
+    static final String TEXTO = "#202B3C";
+    static final String TEXTO_SECUNDARIO = "#5B6678";
+    static final String BORDE = "#E2E8F0";
 
     private OtpCorreoPlantilla() {
     }
@@ -140,7 +140,7 @@ public final class OtpCorreoPlantilla {
                 + "</table></td></tr></table></body></html>";
     }
 
-    private static String fila(String etiqueta, String valorHtml, boolean conBorde) {
+    static String fila(String etiqueta, String valorHtml, boolean conBorde) {
         String borde = conBorde ? "border-bottom:1px solid " + BORDE + ";" : "";
         return "<tr><td style=\"padding:12px 16px;color:" + TEXTO_SECUNDARIO + ";width:38%;" + borde + "\">"
                 + etiqueta + "</td><td style=\"padding:12px 16px;color:" + TEXTO + ";font-weight:600;" + borde + "\">"
